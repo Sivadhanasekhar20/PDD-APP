@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Self Care - AI Health Assistant</title>
+  <!-- Google Fonts: Inter & Outfit (with fallback if offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" onerror="this.remove()">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Meta SEO -->
+  <meta name="description" content="Self Care  Intelligent AI diagnostics, wound dressing optimization, cardiac fibrosis assessment, and AI image diagnosis.">
+  <meta name="theme-color" content="#080b11">
+</head>
+<body class="dark-theme">
+
+  <noscript>
+    <div style="background:#0d131f;color:#f8fafc;font-family:sans-serif;text-align:center;padding:60px 20px;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;">
+      <h1 style="font-size:2rem;margin-bottom:12px;"> Self Care</h1>
+      <p style="color:#94a3b8;">This application requires JavaScript to be enabled in your browser.</p>
+    </div>
+  </noscript>
+
+  <!-- SVG Icons Library -->
+  <svg style="display: none;">
+    <symbol id="icon-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+      <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+      <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+      <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+    </symbol>
+    <symbol id="icon-wound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+    </symbol>
+    <symbol id="icon-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
+    </symbol>
+    <symbol id="icon-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+      <circle cx="9" cy="9" r="2"></circle>
+      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path>
+    </symbol>
+    <symbol id="icon-doctor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.8 16.2A10.8 10.8 0 0 1 12 13.5a10.8 10.8 0 0 1 7.2 2.7M12 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"></path>
+      <path d="M2 21h20M12 13v8"></path>
+    </symbol>
+    <symbol id="icon-profile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+      <circle cx="12" cy="7" r="4"></circle>
+    </symbol>
+    <symbol id="icon-signout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path>
+    </symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+    </symbol>
+    <symbol id="icon-email" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+      <polyline points="22,6 12,13 2,6"></polyline>
+    </symbol>
+    <symbol id="icon-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+      <line x1="16" y1="2" x2="16" y2="6"></line>
+      <line x1="8" y1="2" x2="8" y2="6"></line>
+      <line x1="3" y1="10" x2="21" y2="10"></line>
+    </symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+    </symbol>
+    <symbol id="icon-location" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"></path>
+      <circle cx="12" cy="10" r="3"></circle>
+    </symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"></circle>
+      <line x1="12" y1="16" x2="12" y2="12"></line>
+      <line x1="12" y1="8" x2="12.01" y2="8"></line>
+    </symbol>
+    <symbol id="icon-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+      <polyline points="22 4 12 14.01 9 11.01"></polyline>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </symbol>
+    <symbol id="icon-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path>
+    </symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+    </symbol>
+  </svg>
+
+  <!-- BACKGROUND DECORATIONS -->
+  <div class="glow-orb orb-1"></div>
+  <div class="glow-orb orb-2"></div>
+  <div class="glow-orb orb-3"></div>
+
+  <!-- AUTHENTICATION VIEW -->
+  <div id="auth-view" class="auth-container active">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <span class="logo-emoji"></span>
+        <h1>Self Care</h1>
+        <p class="logo-subtitle">AI Healthcare</p>
+      </div>
+
+      <!-- Sign In Form -->
+      <form id="signin-form" class="auth-form active">
+        <h2>Welcome Back</h2>
+        <p class="auth-desc">Intelligent diagnostics & optimization</p>
+        
+        <div class="form-group">
+          <label for="signin-email">Email Address</label>
+          <div class="input-wrapper">
+            <svg class="input-icon"><use href="#icon-email"></use></svg>
+            <input type="email" id="signin-email" required placeholder="name@domain.com">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="signin-password">Password</label>
+          <div class="input-wrapper">
+            <svg class="input-icon"><use href="#icon-lock"></use></svg>
+            <input type="password" id="signin-password" required placeholder="Password">
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+
+        <div class="auth-footer">
+          <p>Don't have an account? <a href="#" id="toggle-to-signup">Create one</a></p>
+        </div>
+      </form>
+
+      <!-- Sign Up Form -->
+      <form id="signup-form" class="auth-form">
+        <h2>Create Account</h2>
+        <p class="auth-desc">Join the intelligent healthcare portal</p>
+        
+        <div class="form-group">
+          <label for="signup-name">Full Name</label>
+          <div class="input-wrapper">
+            <svg class="input-icon"><use href="#icon-profile"></use></svg>
+            <input type="text" id="signup-name" placeholder="Siva Dhana Sekhar G" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="signup-email">Email Address</label>
+          <div class="input-wrapper">
+            <svg class="input-icon"><use href="#icon-email"></use></svg>
+            <input type="email" id="signup-email" placeholder="name@domain.com" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="signup-password">Password</label>
+          <div class="input-wrapper">
+            <svg class="input-icon"><use href="#icon-lock"></use></svg>
+            <input type="password" id="signup-password" placeholder="Min. 8 characters" required>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Sign Up</button>
+
+        <div class="auth-footer">
+          <p>Already have an account? <a href="#" id="toggle-to-signin">Sign In</a></p>
+        </div>
+      </form>
+
+      <div class="copyright-footer">
+         2026 Self Care. All rights reserved.
+      </div>
+    </div>
+  </div>
+
+  <!-- APP VIEW (Sidebar + Main Content) -->
+  <div id="app-view" class="app-layout">
+    
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span class="logo-emoji"></span>
+        <div class="logo-text">
+          <span class="brand-name">Self Care</span>
+          <span class="brand-tag">HEALTHCARE v1.0</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <!-- Main Section -->
+        <div class="nav-section">
+          <span class="nav-section-title">Main</span>
+          <a href="#" class="nav-item active" data-target="dashboard">
+            <svg class="nav-icon"><use href="#icon-dashboard"></use></svg>
+            <span>Dashboard</span>
+          </a>
+        </div>
+
+        <!-- AI Modules -->
+        <div class="nav-section">
+          <span class="nav-section-title">AI Modules</span>
+          <a href="#" class="nav-item" data-target="wound">
+            <span class="nav-icon emoji-icon"></span>
+            <span>Wound Dressing</span>
+          </a>
+          <a href="#" class="nav-item" data-target="cardiac">
+            <span class="nav-icon emoji-icon"></span>
+            <span>Cardiac Fibrosis</span>
+          </a>
+          <a href="#" class="nav-item" data-target="image-diagnosis">
+            <span class="nav-icon emoji-icon"></span>
+            <span>Image Diagnosis</span>
+          </a>
+        </div>
+
+        <!-- Services -->
+        <div class="nav-section">
+          <span class="nav-section-title">Services</span>
+          <a href="#" class="nav-item" data-target="doctors">
+            <span class="nav-icon emoji-icon"></span>
+            <span>Doctor Consult</span>
+          </a>
+        </div>
+
+        <!-- Account -->
+        <div class="nav-section">
+          <span class="nav-section-title">Account</span>
+          <a href="#" class="nav-item" data-target="profile">
+            <svg class="nav-icon"><use href="#icon-profile"></use></svg>
+            <span>Profile & History</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Sidebar User Profile Footer -->
+      <div class="sidebar-footer">
+        <div class="user-profile-summary">
+          <div class="avatar-circle" id="user-avatar-char">S</div>
+          <div class="user-meta">
+            <span class="user-display-name" id="sidebar-user-name">Siva Dhana Sekhar G</span>
+            <span class="user-display-email" id="sidebar-user-email">sivadhanasekhar20@gmail.com</span>
+          </div>
+        </div>
+        <button class="btn btn-outline btn-block btn-signout" id="btn-signout-trigger">
+          <svg class="btn-icon"><use href="#icon-signout"></use></svg>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN PANEL -->
+    <main class="main-panel">
+      <!-- TOP STATUS BAR -->
+      <header class="main-header">
+        <div class="header-title-container">
+          <h1 id="page-title">Dashboard</h1>
+          <p id="page-subtitle" class="text-muted">Welcome to Self Care AI diagnostic portal.</p>
+        </div>
+        <div class="header-status">
+          <div class="status-indicator">
+            <span class="status-dot green"></span>
+            <span>AI Models Online</span>
+          </div>
+          <div class="datetime-display" id="live-datetime">2026-07-17 09:30:00</div>
+        </div>
+      </header>
+
+      <!-- CONTENT BODY -->
+      <div class="content-body">
+
+        <!-- 1. DASHBOARD VIEW -->
+        <section id="view-dashboard" class="content-view active-view">
+          <div class="welcome-banner glass-panel">
+            <div class="welcome-text">
+              <h2>Welcome back, <span id="welcome-username">Siva</span>!</h2>
+              <p>Get started by running your first AI analysis in the modules below.</p>
+            </div>
+            <div class="welcome-badge">
+              <svg class="sparkle-icon"><use href="#icon-sparkles"></use></svg>
+              <span>V1.0 active</span>
+            </div>
+          </div>
+
+          <!-- MODULE CARDS GRID -->
+          <div class="modules-grid">
+            
+            <!-- Wound Optimizer Card -->
+            <div class="module-card glass-panel" data-target="wound">
+              <div class="card-glow-border"></div>
+              <div class="card-header">
+                <span class="card-icon-emoji"></span>
+                <span class="counter-badge" id="dash-wound-count">0</span>
+              </div>
+              <div class="card-body">
+                <h3>Wound Dressing Optimizer</h3>
+                <p>AI-powered prediction and optimization of biodegradable wound dressing film properties.</p>
+              </div>
+              <div class="card-footer">
+                <button class="btn btn-sm btn-cyan trigger-view-nav" data-target="wound">Run Optimization</button>
+              </div>
+            </div>
+
+            <!-- Cardiac Fibrosis Card -->
+            <div class="module-card glass-panel" data-target="cardiac">
+              <div class="card-glow-border"></div>
+              <div class="card-header">
+                <span class="card-icon-emoji"></span>
+                <span class="counter-badge" id="dash-cardiac-count">0</span>
+              </div>
+              <div class="card-body">
+                <h3>Cardiac Fibrosis Assessment</h3>
+                <p>Multi-modal AI risk prediction using biomarkers and optional cardiac imaging inputs.</p>
+              </div>
+              <div class="card-footer">
+                <button class="btn btn-sm btn-rose trigger-view-nav" data-target="cardiac">Run Assessment</button>
+              </div>
+            </div>
+
+            <!-- Image Diagnosis Card -->
+            <div class="module-card glass-panel" data-target="image-diagnosis">
+              <div class="card-glow-border"></div>
+              <div class="card-header">
+                <span class="card-icon-emoji"></span>
+                <span class="counter-badge" id="dash-image-count">0</span>
+              </div>
+              <div class="card-body">
+                <h3>AI Image Diagnosis</h3>
+                <p>Upload photos to detect skin conditions or wound damage using computer vision.</p>
+              </div>
+              <div class="card-footer">
+                <button class="btn btn-sm btn-violet trigger-view-nav" data-target="image-diagnosis">Analyze Photo</button>
+              </div>
+            </div>
+
+            <!-- Doctor Consult Card -->
+            <div class="module-card glass-panel" data-target="doctors">
+              <div class="card-glow-border"></div>
+              <div class="card-header">
+                <span class="card-icon-emoji"></span>
+                <span class="counter-badge" id="dash-booking-count">0</span>
+              </div>
+              <div class="card-body">
+                <h3>Doctor Consultancy</h3>
+                <p>Book instant appointments with top medical specialists across several fields.</p>
+              </div>
+              <div class="card-footer">
+                <button class="btn btn-sm btn-emerald trigger-view-nav" data-target="doctors">Book Doctor</button>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- SYSTEM ACTIVITY / HISTORY SUMMARY -->
+          <div class="dashboard-details-row">
+            <!-- Diagnostics Stats -->
+            <div class="detail-card glass-panel diagnostics-stats">
+              <h3>Diagnostic Overview</h3>
+              <div class="stats-counter-row">
+                <div class="stat-item">
+                  <span class="stat-val" id="stat-total-runs">0</span>
+                  <span class="stat-lbl">Analyses Completed</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-val" id="stat-active-consults">0</span>
+                  <span class="stat-lbl">Booked Consults</span>
+                </div>
+                <div class="stat-item">
+                  <span class="stat-val green-text">100%</span>
+                  <span class="stat-lbl">API Availability</span>
+                </div>
+              </div>
+              <!-- Mini Graph representation -->
+              <div class="mini-graph-container">
+                <div class="mini-graph-title">Activity Trend</div>
+                <div class="mini-graph" id="dashboard-bar-chart">
+                  <div class="bar" style="height: 20%;" data-label="Mon"></div>
+                  <div class="bar" style="height: 40%;" data-label="Tue"></div>
+                  <div class="bar" style="height: 30%;" data-label="Wed"></div>
+                  <div class="bar" style="height: 60%;" data-label="Thu"></div>
+                  <div class="bar" style="height: 80%;" data-label="Fri"></div>
+                  <div class="bar" style="height: 50%;" data-label="Sat"></div>
+                  <div class="bar" style="height: 70%;" data-label="Sun"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Recent Activity List -->
+            <div class="detail-card glass-panel recent-activity">
+              <h3>Recent System Activity</h3>
+              <div class="activity-timeline" id="dashboard-activity-log">
+                <div class="timeline-empty-message">No analyses performed yet. Run a module to see activity!</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- 2. WOUND DRESSING VIEW -->
+        <section id="view-wound" class="content-view">
+          <div class="module-intro glass-panel">
+            <h2>Wound Dressing Optimizer</h2>
+            <p>Predict and optimize mechanical, hydration, and drug release properties of biodegradable polymeric wound dressing films.</p>
+          </div>
+
+          <div class="module-content-grid">
+            <!-- INPUT PANEL -->
+            <div class="input-panel-container glass-panel">
+              <h3>Film Parameters</h3>
+              
+              <form id="wound-form">
+                <!-- Polymer Type -->
+                <div class="form-group">
+                  <label for="wound-polymer">Polymer Matrix</label>
+                  <select id="wound-polymer" class="form-control">
+                    <option value="chitosan">Chitosan (High Biocompatibility)</option>
+                    <option value="alginate">Sodium Alginate (High Absorbency)</option>
+                    <option value="cellulose">Carboxymethyl Cellulose (High Strength)</option>
+                    <option value="gelatin">Gelatin (Rapid Bio-absorption)</option>
+                  </select>
+                </div>
+
+                <!-- Plasticizer Concentration -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="wound-plasticizer">Plasticizer (Glycerol) (%)</label>
+                    <span class="slider-value" id="wound-plasticizer-val">20%</span>
+                  </div>
+                  <input type="range" id="wound-plasticizer" min="0" max="50" value="20" class="slider">
+                  <div class="slider-range-labels">
+                    <span>0% (Brittle)</span>
+                    <span>50% (Elastic)</span>
+                  </div>
+                </div>
+
+                <!-- Crosslinker Concentration -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="wound-crosslinker">Crosslinker (Glutaraldehyde) (%)</label>
+                    <span class="slider-value" id="wound-crosslinker-val">1.5%</span>
+                  </div>
+                  <input type="range" id="wound-crosslinker" min="0" max="5" step="0.1" value="1.5" class="slider">
+                  <div class="slider-range-labels">
+                    <span>0% (Fast dissolving)</span>
+                    <span>5% (Robust matrix)</span>
+                  </div>
+                </div>
+
+                <!-- Drug Loading Concentration -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="wound-drug">Drug Loading (Curcumin) (%)</label>
+                    <span class="slider-value" id="wound-drug-val">2.0%</span>
+                  </div>
+                  <input type="range" id="wound-drug" min="0" max="10" step="0.5" value="2.0" class="slider">
+                  <div class="slider-range-labels">
+                    <span>0% (Plain)</span>
+                    <span>10% (High Bioactive)</span>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-cyan btn-block font-medium">
+                  <svg class="btn-icon"><use href="#icon-sparkles"></use></svg>
+                  <span>Predict Properties</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- OUTPUT PANEL -->
+            <div class="output-panel-container">
+              
+              <!-- Placeholder State -->
+              <div id="wound-placeholder" class="glass-panel output-placeholder">
+                <div class="placeholder-icon"></div>
+                <h4>Awaiting Film Parameters</h4>
+                <p>Adjust the sliders and parameters in the panel, then click **Predict Properties** to run the AI simulation model.</p>
+              </div>
+
+              <!-- Result State -->
+              <div id="wound-result" class="wound-result-layout hidden">
+                
+                <!-- Main KPI Grid -->
+                <div class="kpi-grid">
+                  
+                  <div class="kpi-card glass-panel border-cyan">
+                    <span class="kpi-title">Tensile Strength</span>
+                    <span class="kpi-value" id="res-wound-strength">18.4 <span class="kpi-unit">MPa</span></span>
+                    <p class="kpi-subtitle" id="res-wound-strength-desc">Optimized mechanical integrity</p>
+                  </div>
+
+                  <div class="kpi-card glass-panel border-cyan">
+                    <span class="kpi-title">Elongation at Break</span>
+                    <span class="kpi-value" id="res-wound-elongation">32 <span class="kpi-unit">%</span></span>
+                    <p class="kpi-subtitle" id="res-wound-elongation-desc">Medium film elasticity</p>
+                  </div>
+
+                  <div class="kpi-card glass-panel border-cyan">
+                    <span class="kpi-title">Water Vapor Trans. (WVTR)</span>
+                    <span class="kpi-value" id="res-wound-wvtr">2150 <span class="kpi-unit">g/m/d</span></span>
+                    <p class="kpi-subtitle" id="res-wound-wvtr-desc">Ideal hydration barrier</p>
+                  </div>
+
+                  <div class="kpi-card glass-panel border-cyan">
+                    <span class="kpi-title">Inhibition Zone (Antibac.)</span>
+                    <span class="kpi-value" id="res-wound-antibac">12.5 <span class="kpi-unit">mm</span></span>
+                    <p class="kpi-subtitle" id="res-wound-antibac-desc">Sufficient microbial resistance</p>
+                  </div>
+
+                </div>
+
+                <!-- Degradation & Radar View -->
+                <div class="wound-visualizations-row">
+                  <!-- Degradation Days Card -->
+                  <div class="deg-card glass-panel">
+                    <h3>In-Vivo Degradation Profile</h3>
+                    <div class="deg-gauge-wrapper">
+                      <div class="deg-circle-gauge">
+                        <svg viewBox="0 0 100 100">
+                          <circle cx="50" cy="50" r="40" class="bg-ring"></circle>
+                          <circle cx="50" cy="50" r="40" class="fill-ring" id="res-wound-deg-circle" stroke-dasharray="251.2" stroke-dashoffset="100"></circle>
+                        </svg>
+                        <div class="gauge-center-text">
+                          <span class="gauge-num" id="res-wound-degradation">15</span>
+                          <span class="gauge-lbl">Days</span>
+                        </div>
+                      </div>
+                    </div>
+                    <p class="gauge-desc">Predicted timeframe for film dissolution in surgical site fluid.</p>
+                  </div>
+
+                  <!-- Radar Optimization Graphic -->
+                  <div class="radar-card glass-panel">
+                    <h3>Performance Balancer</h3>
+                    <div class="radar-svg-container">
+                      <svg viewBox="0 0 200 200" id="wound-radar-svg">
+                        <!-- Radar grid rings -->
+                        <polygon points="100,20 180,100 100,180 20,100" class="radar-ring"></polygon>
+                        <polygon points="100,45 155,100 100,155 45,100" class="radar-ring"></polygon>
+                        <polygon points="100,70 130,100 100,130 70,100" class="radar-ring"></polygon>
+                        <!-- Axis Lines -->
+                        <line x1="100" y1="20" x2="100" y2="180" class="radar-axis"></line>
+                        <line x1="20" y1="100" x2="180" y2="100" class="radar-axis"></line>
+                        <!-- Axis Labels -->
+                        <text x="100" y="15" text-anchor="middle" class="radar-lbl">Strength</text>
+                        <text x="185" y="103" text-anchor="start" class="radar-lbl">Elasticity</text>
+                        <text x="100" y="195" text-anchor="middle" class="radar-lbl">Absorption</text>
+                        <text x="15" y="103" text-anchor="end" class="radar-lbl">Antibac</text>
+                        <!-- Dynamic Radar polygon -->
+                        <polygon points="100,60 140,100 100,140 60,100" class="radar-poly" id="res-wound-radar"></polygon>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Recommendation box -->
+                <div class="recommendation-box glass-panel border-cyan">
+                  <div class="rec-header">
+                    <svg class="rec-icon cyan-text"><use href="#icon-info"></use></svg>
+                    <h4>AI Optimization Recommendation</h4>
+                  </div>
+                  <p id="res-wound-recommendation">Your current parameter setting generates a stable film with ideal biocompatibility characteristics, suited for moderate-exudating wounds.</p>
+                </div>
+
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+
+        <!-- 3. CARDIAC FIBROSIS VIEW -->
+        <section id="view-cardiac" class="content-view">
+          <div class="module-intro glass-panel">
+            <h2>Cardiac Fibrosis Risk Assessment</h2>
+            <p>Risk prediction of progressive myocardial fibrosis based on biological serum profiles and cardiovascular metrics.</p>
+          </div>
+
+          <div class="module-content-grid">
+            <!-- INPUT PANEL -->
+            <div class="input-panel-container glass-panel">
+              <h3>Patient Biomarkers</h3>
+              
+              <form id="cardiac-form">
+                <!-- Collagen Volume Fraction -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="card-cvf">Collagen Volume Fraction (CVF) (%)</label>
+                    <span class="slider-value" id="card-cvf-val">8.5%</span>
+                  </div>
+                  <input type="range" id="card-cvf" min="0" max="30" step="0.5" value="8.5" class="slider slider-rose">
+                  <div class="slider-range-labels">
+                    <span>0% (Normal)</span>
+                    <span>30% (Severe scar)</span>
+                  </div>
+                </div>
+
+                <!-- Serum NT-proBNP -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="card-ntprobnp">Serum NT-proBNP (pg/mL)</label>
+                    <span class="slider-value" id="card-ntprobnp-val">350</span>
+                  </div>
+                  <input type="range" id="card-ntprobnp" min="50" max="5000" step="50" value="350" class="slider slider-rose">
+                  <div class="slider-range-labels">
+                    <span>50 (Normal)</span>
+                    <span>5000 (Failure risk)</span>
+                  </div>
+                </div>
+
+                <!-- Galectin-3 -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="card-gal3">Galectin-3 (ng/mL)</label>
+                    <span class="slider-value" id="card-gal3-val">12.5</span>
+                  </div>
+                  <input type="range" id="card-gal3" min="5" max="50" step="0.5" value="12.5" class="slider slider-rose">
+                  <div class="slider-range-labels">
+                    <span>5 (Healthy)</span>
+                    <span>50 (High inflammatory)</span>
+                  </div>
+                </div>
+
+                <!-- Patient Details (Age, Gender, Blood Pressure) -->
+                <div class="form-row">
+                  <div class="form-group col-6">
+                    <label for="card-age">Age</label>
+                    <input type="number" id="card-age" class="form-control" min="18" max="100" value="58">
+                  </div>
+                  <div class="form-group col-6">
+                    <label for="card-gender">Gender</label>
+                    <select id="card-gender" class="form-control">
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group col-6">
+                    <label for="card-sbp">Systolic BP (mmHg)</label>
+                    <input type="number" id="card-sbp" class="form-control" value="135">
+                  </div>
+                  <div class="form-group col-6">
+                    <label for="card-dbp">Diastolic BP (mmHg)</label>
+                    <input type="number" id="card-dbp" class="form-control" value="85">
+                  </div>
+                </div>
+
+                <!-- Optional LGE-CMR Scar -->
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="card-lge">LGE-CMR Scar Volume (%) <span class="badge badge-secondary">Optional</span></label>
+                    <span class="slider-value" id="card-lge-val">No MRI</span>
+                  </div>
+                  <input type="range" id="card-lge" min="-1" max="40" step="1" value="-1" class="slider slider-rose">
+                  <div class="slider-range-labels">
+                    <span>No MRI Data</span>
+                    <span>40% (Massive Scarring)</span>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-rose btn-block font-medium">
+                  <svg class="btn-icon"><use href="#icon-sparkles"></use></svg>
+                  <span>Evaluate Risk</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- OUTPUT PANEL -->
+            <div class="output-panel-container">
+              
+              <!-- Placeholder State -->
+              <div id="cardiac-placeholder" class="glass-panel output-placeholder">
+                <div class="placeholder-icon"></div>
+                <h4>Awaiting Cardiovascular Profile</h4>
+                <p>Set the biomarker sliders and demographic metrics, then click **Evaluate Risk** to run the prediction algorithm.</p>
+              </div>
+
+              <!-- Result State -->
+              <div id="cardiac-result" class="cardiac-result-layout hidden">
+                
+                <!-- Risk Level Header -->
+                <div class="risk-assessment-banner glass-panel">
+                  <div class="risk-score-container">
+                    <div class="risk-circle-gauge">
+                      <svg viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="42" class="bg-ring"></circle>
+                        <circle cx="50" cy="50" r="42" class="fill-ring-rose" id="res-cardiac-risk-circle" stroke-dasharray="263.8" stroke-dashoffset="150"></circle>
+                      </svg>
+                      <div class="gauge-center-text">
+                        <span class="risk-gauge-num" id="res-cardiac-probability">28%</span>
+                        <span class="risk-gauge-lbl">5-Yr Event</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="risk-meta-text">
+                    <span class="risk-level-tag badge" id="res-cardiac-level">Moderate Risk</span>
+                    <h3>Fibrosis Risk Classification</h3>
+                    <p id="res-cardiac-meta-desc">The model indicates moderate connective tissue deposition. Monitoring advised.</p>
+                  </div>
+                </div>
+
+                <!-- Visual Survival Curve -->
+                <div class="survival-curve-card glass-panel">
+                  <h3>Predicted 5-Year Survival Curve (Adverse Event Free)</h3>
+                  <div class="chart-svg-container">
+                    <svg viewBox="0 0 400 150" class="survival-chart" id="res-cardiac-chart">
+                      <!-- Gridlines -->
+                      <line x1="40" y1="20" x2="380" y2="20" class="chart-gridline"></line>
+                      <line x1="40" y1="50" x2="380" y2="50" class="chart-gridline"></line>
+                      <line x1="40" y1="80" x2="380" y2="80" class="chart-gridline"></line>
+                      <line x1="40" y1="110" x2="380" y2="110" class="chart-gridline"></line>
+                      <line x1="40" y1="130" x2="380" y2="130" class="chart-axis-line"></line>
+                      
+                      <!-- Chart Axes -->
+                      <line x1="40" y1="20" x2="40" y2="130" class="chart-axis-line"></line>
+                      
+                      <!-- Y-Axis Labels -->
+                      <text x="32" y="24" text-anchor="end" class="chart-axis-text">100%</text>
+                      <text x="32" y="78" text-anchor="end" class="chart-axis-text">50%</text>
+                      <text x="32" y="132" text-anchor="end" class="chart-axis-text">0%</text>
+
+                      <!-- X-Axis Labels -->
+                      <text x="40" y="145" text-anchor="middle" class="chart-axis-text">Start</text>
+                      <text x="125" y="145" text-anchor="middle" class="chart-axis-text">Yr 1</text>
+                      <text x="210" y="145" text-anchor="middle" class="chart-axis-text">Yr 2</text>
+                      <text x="295" y="145" text-anchor="middle" class="chart-axis-text">Yr 3</text>
+                      <text x="380" y="145" text-anchor="middle" class="chart-axis-text">Yr 5</text>
+
+                      <!-- Dynamic Curve Line -->
+                      <path d="M 40 20 L 125 30 L 210 45 L 295 65 L 380 90" fill="none" stroke="#f43f5e" stroke-width="3" id="res-cardiac-curve"></path>
+                      
+                      <!-- Area fill under line -->
+                      <path d="M 40 20 L 125 30 L 210 45 L 295 65 L 380 90 L 380 130 L 40 130 Z" fill="url(#rose-gradient)" opacity="0.15" id="res-cardiac-curve-area"></path>
+
+                      <defs>
+                        <linearGradient id="rose-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stop-color="#f43f5e" />
+                          <stop offset="100%" stop-color="#f43f5e" stop-opacity="0" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  </div>
+                </div>
+
+                <!-- Contributor waterfall explanation -->
+                <div class="contributor-factors-card glass-panel">
+                  <h3>Biomarker Weight Contribution</h3>
+                  <div class="waterfall-container" id="res-cardiac-waterfall">
+                    <!-- Dynamic factors loaded here by JS -->
+                  </div>
+                </div>
+
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+
+        <!-- 4. AI IMAGE DIAGNOSIS VIEW -->
+        <section id="view-image-diagnosis" class="content-view">
+          <div class="module-intro glass-panel">
+            <h2>AI Image Diagnosis</h2>
+            <p>High-resolution computer vision models trained to detect wound margins, necrosis level, and dermatological pathologies.</p>
+          </div>
+
+          <div class="module-content-grid">
+            <!-- INPUT PANEL -->
+            <div class="input-panel-container glass-panel">
+              <h3>Upload Photo</h3>
+              
+              <!-- Drag and drop zone -->
+              <div class="drag-drop-zone" id="img-drop-zone">
+                <input type="file" id="img-upload-input" accept="image/*" class="hidden-input">
+                <div class="drop-zone-content" id="drop-zone-placeholder">
+                  <div class="drop-emoji"></div>
+                  <h4>Drag and drop patient photo here</h4>
+                  <p>or click to browse local files</p>
+                </div>
+                <!-- Image loaded state inside drop zone -->
+                <div class="uploaded-preview-container hidden" id="img-preview-container">
+                  <img id="img-uploaded-preview" src="#" alt="Patient Photo Preview">
+                  <div class="image-scanning-grid" id="scanner-grid">
+                    <div class="scanner-laser"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Parameter Selection -->
+              <div class="image-parameters-box">
+                <div class="form-group">
+                  <label for="img-body-area">Body Area</label>
+                  <select id="img-body-area" class="form-control">
+                    <option value="" disabled selected>Select body area...</option>
+                    <option value="foot">Lower Extremity (Foot / Ankle)</option>
+                    <option value="leg">Lower Leg</option>
+                    <option value="arm">Upper Extremity (Arm / Hand)</option>
+                    <option value="torso">Torso (Abdomen / Back)</option>
+                    <option value="face">Face / Neck</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <div class="slider-label-row">
+                    <label for="img-duration">Symptom Duration (Days)</label>
+                    <span class="slider-value" id="img-duration-val">3 Days</span>
+                  </div>
+                  <input type="range" id="img-duration" min="1" max="30" value="3" class="slider slider-violet">
+                </div>
+              </div>
+
+              <!-- Presets for fast testing -->
+              <div class="presets-container">
+                <span class="presets-title">Quick Test Presets:</span>
+                <div class="presets-row">
+                  <button class="btn btn-outline btn-xs btn-preset" data-preset="ulcer">Diabetic Foot Ulcer</button>
+                  <button class="btn btn-outline btn-xs btn-preset" data-preset="infection">Surgical Wound Infection</button>
+                  <button class="btn btn-outline btn-xs btn-preset" data-preset="rash">Contact Dermatitis</button>
+                </div>
+              </div>
+
+              <button class="btn btn-violet btn-block font-medium" id="btn-run-diagnosis" disabled>
+                <svg class="btn-icon"><use href="#icon-sparkles"></use></svg>
+                <span>Analyze Diagnostic Image</span>
+              </button>
+            </div>
+
+            <!-- OUTPUT PANEL -->
+            <div class="output-panel-container">
+              
+              <!-- Placeholder State -->
+              <div id="image-placeholder" class="glass-panel output-placeholder">
+                <div class="placeholder-icon"></div>
+                <h4>Awaiting Diagnostic Image</h4>
+                <p>Drag an image or select one of the Quick Test Presets on the left, then select the body area and click **Analyze**.</p>
+              </div>
+
+              <!-- Diagnosis Results -->
+              <div id="image-result" class="image-result-layout hidden">
+                
+                <!-- Interactive Heatmap / Box preview -->
+                <div class="analysis-image-card glass-panel">
+                  <h3>Computer Vision Bounding Box Overlay</h3>
+                  <div class="analysis-overlay-wrapper">
+                    <img id="res-img-diagnosed" src="" alt="Analyzed wound">
+                    <div class="bbox-overlay" id="res-img-bbox" style="top: 25%; left: 35%; width: 40%; height: 45%;">
+                      <span class="bbox-label" id="res-img-bbox-lbl">Diabetic Ulcer: 94.2%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Diagnosis Data Panel -->
+                <div class="diagnosis-detail-card glass-panel border-violet">
+                  <div class="diagnosis-header-row">
+                    <div>
+                      <span class="badge badge-danger" id="res-img-severity">Critical (Grade 2)</span>
+                      <h3 id="res-img-condition">Diabetic Foot Ulceration</h3>
+                    </div>
+                    <div class="confidence-circle">
+                      <span class="conf-num" id="res-img-confidence">94.2%</span>
+                      <span class="conf-lbl">Confidence</span>
+                    </div>
+                  </div>
+
+                  <table class="clinical-details-table">
+                    <tr>
+                      <td>Etiology Classification</td>
+                      <td class="bold-val" id="res-img-etiology">Neuropathic / Microvascular</td>
+                    </tr>
+                    <tr>
+                      <td>Necrotic Tissue Ratio</td>
+                      <td class="bold-val" id="res-img-necrosis">12% estimated</td>
+                    </tr>
+                    <tr>
+                      <td>Surrounding Erythema</td>
+                      <td class="bold-val" id="res-img-erythema">Moderate (2.4 cm margin)</td>
+                    </tr>
+                  </table>
+
+                  <div class="clinical-recommendations">
+                    <h4>Clinical Protocol Recommendations:</h4>
+                    <ul id="res-img-recs-list">
+                      <li>Perform offloading of the affected lower extremity immediately.</li>
+                      <li>Debride non-viable necrotic tissue to promote healthy bed granulation.</li>
+                      <li>Consult a certified Wound Care Specialist for advanced silver alginate dressing.</li>
+                    </ul>
+                  </div>
+                </div>
+
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+
+        <!-- 5. DOCTOR CONSULTANCY VIEW -->
+        <section id="view-doctors" class="content-view">
+          <div class="module-intro glass-panel">
+            <h2>Doctor Consultancy Portal</h2>
+            <p>Book telehealth appointments with recognized regional healthcare specialists and AI diagnostics reviewers.</p>
+          </div>
+
+          <!-- SPECIALTY FILTER BUTTONS -->
+          <div class="specialty-filters-row">
+            <button class="btn btn-filter active" data-specialty="all">All Specialties</button>
+            <button class="btn btn-filter" data-specialty="Cardiologist">Cardiologists</button>
+            <button class="btn btn-filter" data-specialty="Dermatologist">Dermatologists</button>
+            <button class="btn btn-filter" data-specialty="General Physician">General Physicians</button>
+            <button class="btn btn-filter" data-specialty="Wound Care Specialist">Wound Care Specialists</button>
+            <button class="btn btn-filter" data-specialty="Oncologist">Oncologists</button>
+          </div>
+
+          <!-- DOCTORS GRID -->
+          <div class="doctors-grid" id="doctors-list-container">
+            <!-- Loaded dynamically via JS -->
+          </div>
+        </section>
+
+
+        <!-- 6. PROFILE & HISTORY VIEW -->
+        <section id="view-profile" class="content-view">
+          <div class="module-intro glass-panel">
+            <h2>Profile & Diagnostic History</h2>
+            <p>Manage your account settings, review historical patient records, and trace diagnostics.</p>
+          </div>
+
+          <div class="profile-layout-grid">
+            <!-- EDIT PROFILE CARD -->
+            <div class="profile-edit-panel glass-panel">
+              <div class="panel-header-icon"></div>
+              <h3>Your Profile Details</h3>
+              
+              <form id="profile-edit-form">
+                <div class="form-group">
+                  <label for="profile-name">Full Name</label>
+                  <input type="text" id="profile-name" class="form-control" value="Siva Dhana Sekhar G">
+                </div>
+                <div class="form-group">
+                  <label for="profile-email">Email Address</label>
+                  <input type="email" id="profile-email" class="form-control" value="sivadhanasekhar20@gmail.com" readonly>
+                </div>
+                <div class="form-group">
+                  <label for="profile-phone">Contact Number</label>
+                  <input type="text" id="profile-phone" class="form-control" value="+91 98765 43210">
+                </div>
+                <div class="form-group">
+                  <label for="profile-bio">Medical Title / Bio</label>
+                  <input type="text" id="profile-bio" class="form-control" value="Lead Health Researcher">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">
+                  <svg class="btn-icon"><use href="#icon-edit"></use></svg>
+                  <span>Update Profile</span>
+                </button>
+              </form>
+            </div>
+
+            <!-- LOGS & HISTORICAL RUNS -->
+            <div class="history-logs-panel glass-panel">
+              <div class="history-header">
+                <h3>Analysis & Consultation History</h3>
+                <div class="history-controls">
+                  <div class="search-input-wrapper">
+                    <svg class="search-icon"><use href="#icon-search"></use></svg>
+                    <input type="text" id="history-search" placeholder="Search logs...">
+                  </div>
+                  <button class="btn btn-xs btn-outline btn-danger-action" id="btn-clear-history">Clear Log</button>
+                </div>
+              </div>
+
+              <!-- History list -->
+              <div class="history-list" id="history-log-items">
+                <div class="timeline-empty-message">No history found. Perform calculations or diagnostic runs to build your history log.</div>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+  </div>
+
+  <!-- BOOKING MODAL -->
+  <div class="modal-overlay" id="booking-modal">
+    <div class="modal-card glass-panel">
+      <button class="modal-close-btn" id="btn-close-modal">&times;</button>
+      <div class="modal-header">
+        <span class="modal-header-emoji"></span>
+        <div>
+          <h3>Book Appointment</h3>
+          <p class="text-muted" id="modal-doc-specialty">Select preferred slot with specialist</p>
+        </div>
+      </div>
+
+      <div class="modal-doc-summary-card">
+        <img id="modal-doc-img" src="" alt="Doctor photo">
+        <div>
+          <h4 id="modal-doc-name">Dr. Sanjay Sen</h4>
+          <p id="modal-doc-details">Cardiologist - Delhi - Rs. 1,200</p>
+        </div>
+      </div>
+
+      <form id="booking-confirm-form">
+        <!-- Date Selector -->
+        <div class="form-group">
+          <label for="booking-date">Choose Appointment Date</label>
+          <div class="input-wrapper">
+            <svg class="input-icon"><use href="#icon-calendar"></use></svg>
+            <input type="date" id="booking-date" required>
+          </div>
+        </div>
+
+        <!-- Slot Selector -->
+        <div class="form-group">
+          <label>Available Slots</label>
+          <div class="slots-grid">
+            <label class="slot-option">
+              <input type="radio" name="booking-slot" value="09:00 AM - 09:30 AM" required checked>
+              <span>09:00 AM</span>
+            </label>
+            <label class="slot-option">
+              <input type="radio" name="booking-slot" value="11:30 AM - 12:00 PM">
+              <span>11:30 AM</span>
+            </label>
+            <label class="slot-option">
+              <input type="radio" name="booking-slot" value="03:00 PM - 03:30 PM">
+              <span>03:00 PM</span>
+            </label>
+            <label class="slot-option">
+              <input type="radio" name="booking-slot" value="05:30 PM - 06:00 PM">
+              <span>05:30 PM</span>
+            </label>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-emerald btn-block">Confirm Appointment</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- LOAD APPLICATION SCRIPT -->
+  <script src="app.js" defer></script>
+</body>
+</html>
+
+
