@@ -1,0 +1,19 @@
+# Dependencies & Caches
+node_modules/
+backend/node_modules/
+backend/.cache/
+*.bson
+backend/.local-dev-db.bson
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log

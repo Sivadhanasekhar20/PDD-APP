@@ -1,0 +1,32 @@
+# Render Blueprint — GRAVITY AI Healthcare Express Backend
+# Deploy at https://dashboard.render.com -> Blueprints -> New Blueprint Instance
+services:
+  - type: web
+    name: gravity-ai-healthcare-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: USE_MEMORY_DB
+        value: "false"
+      - key: ALLOW_MEMORY_DB_FALLBACK
+        value: "false"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CLIENT_URL
+        value: https://sivadhanasekhar20.github.io
+      - key: CORS_ORIGINS
+        value: https://sivadhanasekhar20.github.io
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-1.5-flash
