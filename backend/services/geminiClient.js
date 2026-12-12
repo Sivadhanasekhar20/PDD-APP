@@ -6,14 +6,15 @@ const config = require('../config/env');
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com';
 const CACHE_TTL_MS = 30 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 20000;
+const REQUEST_TIMEOUT_MS = 15000;
 
 const STATIC_FLASH_MODELS = [
-  'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
+  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash',
   'gemini-2.5-flash',
-  'gemini-2.0-flash'
+  'gemini-2.0-flash',
+  'gemini-flash-latest'
 ];
 
 let cachedWorkingTarget = null;
@@ -47,7 +48,7 @@ function scoreDiscoveredModel(modelId) {
   if (lower.includes('3.5') || lower.includes('3.8') || lower.includes('3.')) score += 50;
   else if (lower.includes('2.5')) score += 40;
   else if (lower.includes('2.0')) score += 25;
-  if (lower.includes('lite')) score -= 5;
+  if (lower.includes('lite')) score += 10;
   if (lower.includes('preview') || lower.includes('exp') || lower.includes('thinking')) {
     score -= 20;
   }
@@ -184,6 +185,13 @@ async function invokeGenerateContent(target, parts, apiKey) {
     }
 
     return { ok: true, status: 200, text };
+  } catch (err) {
+    const isAbort = err && err.name === 'AbortError';
+    return {
+      ok: false,
+      status: isAbort ? 504 : 502,
+      errorMessage: isAbort ? 'Gemini request timed out.' : err?.message || 'Gemini fetch failed.'
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -222,7 +230,12 @@ async function generateGeminiText(inputParts) {
     if (result.status === 401 || result.status === 403) {
       throw new Error(lastError);
     }
-    if (result.status === 404 || result.status === 400 || result.status === 429) {
+    if (
+      result.status === 404 ||
+      result.status === 400 ||
+      result.status === 429 ||
+      result.status >= 500
+    ) {
       if (
         cachedWorkingTarget &&
         cachedWorkingTarget.version === target.version &&

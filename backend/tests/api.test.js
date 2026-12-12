@@ -442,17 +442,17 @@ describe('GRAVITY AI Healthcare End-to-End API Suite', () => {
       const ranked = gemini.rankDiscoveredModels(
         [
           { name: 'models/gemini-1.5-pro', supportedGenerationMethods: ['generateContent'] },
-          { name: 'models/gemini-3.5-flash', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/gemini-2.5-flash-tts', supportedGenerationMethods: ['generateContent'] },
           { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }
         ],
         'v1beta'
       );
-      assert.equal(ranked[0].model, 'gemini-3.5-flash');
+      assert.equal(ranked[0].model, 'gemini-3.5-flash-lite');
       assert.equal(ranked.some((r) => r.model.includes('tts')), false);
       const initial = gemini.buildInitialTargets('gemini-1.5-flash');
-      assert.equal(initial[0].model, 'gemini-3.5-flash');
+      assert.equal(initial[0].model, 'gemini-3.5-flash-lite');
     } finally {
       if (prevClient === undefined) delete process.env.CLIENT_URL;
       else process.env.CLIENT_URL = prevClient;
