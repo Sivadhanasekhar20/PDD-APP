@@ -9,11 +9,11 @@ const CACHE_TTL_MS = 30 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 20000;
 
 const STATIC_FLASH_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
   'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-flash-latest'
+  'gemini-2.0-flash'
 ];
 
 let cachedWorkingTarget = null;
@@ -44,8 +44,8 @@ function scoreDiscoveredModel(modelId) {
   }
   let score = 0;
   if (lower.includes('flash')) score += 100;
-  if (lower.includes('2.5')) score += 40;
-  else if (lower.includes('3.')) score += 35;
+  if (lower.includes('3.5') || lower.includes('3.8') || lower.includes('3.')) score += 50;
+  else if (lower.includes('2.5')) score += 40;
   else if (lower.includes('2.0')) score += 25;
   if (lower.includes('lite')) score -= 5;
   if (lower.includes('preview') || lower.includes('exp') || lower.includes('thinking')) {

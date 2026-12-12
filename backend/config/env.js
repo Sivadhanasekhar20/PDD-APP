@@ -110,7 +110,7 @@ module.exports = {
   ALLOW_MEMORY_DB_FALLBACK: process.env.ALLOW_MEMORY_DB_FALLBACK !== 'false' && !IS_PROD,
   CORS_ORIGINS: parseCorsOrigins(),
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
-  GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+  GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim(),
   MAX_UPLOAD_BYTES: 10 * 1024 * 1024,
   hasPlaceholderUri,
   hasGeminiKey,
