@@ -1,1026 +1,2188 @@
-/* ==========================================
-   Self Care - APPLICATION SCRIPT
-   Bulletproof Edition: Full null-checks, try/catch guards,
-   safe DOM access, localStorage guards, and fallback defaults.
-   ========================================== */
+/* ==========================================================================
+   GRAVITY AI Healthcare (Self Care) — Frontend Application Engine
+   ========================================================================== */
 
-(function () {
+(function initGravityApp() {
   'use strict';
 
-  // ========================================
-  // SAFE DOM HELPER
-  // ========================================
-  const $  = (id) => document.getElementById(id);
+  // ==========================================
+  // 1. DOM, SANITIZATION & API HELPERS
+  // ==========================================
+  const $ = (id) => document.getElementById(id);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-
-  // Safely set innerText (no-op if element missing)
-  const setText  = (id, val) => { const el = $(id); if (el) el.innerText  = String(val ?? ''); };
-  const setHTML  = (id, val) => { const el = $(id); if (el) el.innerHTML  = String(val ?? ''); };
-  const addClass = (id, cls) => { const el = $(id); if (el) el.classList.add(cls); };
-  const remClass = (id, cls) => { const el = $(id); if (el) el.classList.remove(cls); };
-
-  // ========================================
-  // 1. STATE
-  // ========================================
-  const DEFAULT_USER = {
-    name:  'Siva Dhana Sekhar G',
-    email: 'sivadhanasekhar20@gmail.com',
-    phone: '+91 98765 43210',
-    bio:   'Lead Health Researcher'
+  const setText = (id, val) => {
+    const el = $(id);
+    if (el) el.textContent = String(val ?? '');
   };
 
-  const state = {
-    user:         { ...DEFAULT_USER },
-    woundRuns:    0,
-    cardiacRuns:  0,
-    imageRuns:    0,
-    history:      [],
-    appointments: [],
-    activeDoctor: null
-  };
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
-  // ========================================
-  // 2. SAFE LOCALSTORAGE
-  // ========================================
-  const lsGet = (key, fallback = null) => {
+  function formatSafeChatHtml(str) {
+    const escaped = escapeHtml(str);
+    return escaped
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|\s)_([^_]+)_/g, '$1<em>$2</em>');
+  }
+
+  function formatDateTimeLocal(date) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
+  }
+
+  const TOKEN_KEY = 'gravity_auth_token';
+  const getToken = () => sessionStorage.getItem(TOKEN_KEY);
+  const setToken = (t) => sessionStorage.setItem(TOKEN_KEY, t);
+  const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
+
+  function getApiBase() {
+    return window.GRAVITY_RUNTIME?.getApiBase?.() || '';
+  }
+
+  function showToast(message, type = 'info') {
+    const container = $('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    const icon = type === 'success' ? '✓' : type === 'error' ? '!' : 'i';
+    toast.innerHTML = `<span style="font-weight:bold;font-size:1rem">${icon}</span><div>${escapeHtml(message)}</div>`;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 4200);
+  }
+
+  async function withButtonLock(btn, busyText, fn) {
+    if (!btn) return fn();
+    if (btn.disabled) return null;
+    const prevHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = busyText;
     try {
-      const raw = localStorage.getItem(key);
-      return raw !== null ? JSON.parse(raw) : fallback;
-    } catch { return fallback; }
-  };
+      return await fn();
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = prevHtml;
+    }
+  }
 
-  const lsSet = (key, val) => {
-    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
-  };
+  function handleUnauthorized() {
+    clearToken();
+    state.user = null;
+    $('auth-view')?.classList.add('active');
+    $('signin-form')?.classList.add('active');
+    $('signup-form')?.classList.remove('active');
+  }
 
-  const lsDel = (key) => {
-    try { localStorage.removeItem(key); } catch {}
-  };
+  async function apiRequest(endpoint, method = 'GET', body = null, isFormData = false) {
+    const base = getApiBase();
+    if (!base) {
+      updateApiConnectionUI(false, 'API URL Not Configured');
+      return {
+        ok: false,
+        status: 0,
+        data: { success: false, message: 'Backend API endpoint is not configured for this host.' }
+      };
+    }
 
-  // ========================================
-  // 3. DOCTORS DATABASE
-  // ========================================
-  const doctorsData = [
-    { id: 1, name: 'Dr. Amit Sharma',   specialty: 'Cardiologist',        rating: '4.9', reviews: '124', location: 'Delhi',     fee: 'Rs. 1,200', experience: '15 Yrs', avatar: '', availability: 'Available Today'    },
-    { id: 2, name: 'Dr. Priya Nair',    specialty: 'Dermatologist',        rating: '4.8', reviews: '98',  location: 'Mumbai',    fee: 'Rs. 1,000', experience: '10 Yrs', avatar: '', availability: 'Available Tomorrow'  },
-    { id: 3, name: 'Dr. Elena Rostova', specialty: 'Wound Care Specialist', rating: '4.9', reviews: '156', location: 'Bengaluru', fee: 'Rs. 1,500', experience: '18 Yrs', avatar: '', availability: 'Available Today'    },
-    { id: 4, name: 'Dr. Rajesh Patel',  specialty: 'General Physician',    rating: '4.6', reviews: '210', location: 'Ahmedabad', fee: 'Rs. 800',   experience: '8 Yrs',  avatar: '', availability: 'Available Today'    },
-    { id: 5, name: 'Dr. Vikram Seth',   specialty: 'Oncologist',           rating: '4.9', reviews: '87',  location: 'Chennai',   fee: 'Rs. 1,800', experience: '20 Yrs', avatar: '', availability: 'Available Tomorrow'  },
-    { id: 6, name: 'Dr. Sanjay Sen',    specialty: 'Cardiologist',         rating: '4.7', reviews: '142', location: 'Kolkata',   fee: 'Rs. 1,100', experience: '12 Yrs', avatar: '', availability: 'In 2 Days'           }
-  ];
+    const headers = {};
+    if (!isFormData) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const token = getToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
 
-  // ========================================
-  // 4. PRESET CANVAS DRAWERS
-  // ========================================
-  const mockImagePresets = {
-    ulcer: {
-      title: 'Diabetic Foot Ulceration', severity: 'Critical (Grade 2)', severityClass: 'badge-danger',
-      confidence: '94.2%', etiology: 'Neuropathic / Microvascular', necrosis: '12% estimated',
-      erythema: 'Moderate (2.4 cm margin)', bodyArea: 'foot', duration: 12,
-      bbox: { top: '35%', left: '38%', width: '30%', height: '35%' },
-      recs: ['Perform offloading of the affected lower extremity immediately.',
-             'Debride non-viable necrotic tissue to promote healthy bed granulation.',
-             'Consult a certified Wound Care Specialist for advanced silver alginate dressing.'],
-      draw: (ctx, w, h) => {
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath(); ctx.arc(w/2, h/2-20, 50, 0, Math.PI, true);
-        ctx.lineTo(w/2-50, h/2+60); ctx.arc(w/2-10, h/2+60, 40, Math.PI, 0, true);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(244,63,94,0.4)'; ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(w/2-10, h/2+10, 18, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(w/2-12, h/2+8, 6, 0, Math.PI*2); ctx.fill();
+    const config = { method, headers };
+    if (body) {
+      config.body = isFormData ? body : JSON.stringify(body);
+    }
+
+    try {
+      const res = await fetch(`${base}${endpoint}`, config);
+      let data = {};
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        data = await res.json();
+      } else {
+        data = { success: res.ok, message: await res.text() };
       }
-    },
-    infection: {
-      title: 'Surgical Wound Infection', severity: 'High (Erythematous)', severityClass: 'badge-warning',
-      confidence: '88.7%', etiology: 'Surgical Site Pathogen (Staph)', necrosis: '2% estimated',
-      erythema: 'Severe (4.1 cm margin)', bodyArea: 'torso', duration: 5,
-      bbox: { top: '20%', left: '25%', width: '50%', height: '40%' },
-      recs: ['Clean wound with antiseptic solution and apply topical mupirocin.',
-             'Obtain wound swab/culture to verify bacterial strain sensitivity.',
-             'Consult surgeon or primary physician for oral antibiotic therapy course.'],
-      draw: (ctx, w, h) => {
-        ctx.fillStyle = '#1e293b'; ctx.fillRect(w/2-80, h/2-80, 160, 160);
-        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(w/2, h/2-50); ctx.lineTo(w/2, h/2+50); ctx.stroke();
-        ctx.fillStyle = 'rgba(244,63,94,0.3)';
-        ctx.beginPath(); ctx.ellipse(w/2, h/2, 25, 45, 0, 0, Math.PI*2); ctx.fill();
-        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
-        for (let y = h/2-40; y <= h/2+40; y += 20) {
-          ctx.beginPath(); ctx.moveTo(w/2-12, y); ctx.lineTo(w/2+12, y); ctx.stroke();
+
+      if (res.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/signup') {
+        handleUnauthorized();
+      }
+      updateApiConnectionUI(true, 'API Connected');
+      return { ok: res.ok, status: res.status, data };
+    } catch (err) {
+      updateApiConnectionUI(false, 'Backend Offline');
+      return {
+        ok: false,
+        status: 0,
+        data: {
+          success: false,
+          message: 'Unable to reach backend API server. Verify server status or API settings.'
         }
-      }
-    },
-    rash: {
-      title: 'Contact Dermatitis', severity: 'Moderate', severityClass: 'badge-warning',
-      confidence: '91.4%', etiology: 'Allergen / Chemical Irritation', necrosis: '0% (Non-necrotic)',
-      erythema: 'Diffuse rash patches', bodyArea: 'arm', duration: 2,
-      bbox: { top: '15%', left: '30%', width: '40%', height: '65%' },
-      recs: ['Identify and eliminate contact with potential allergens (soaps, metals).',
-             'Apply hydrocortisone cream (1%) twice daily to alleviate pruritus.',
-             'Keep skin hydrated with fragrance-free ceramides/moisturizers.'],
-      draw: (ctx, w, h) => {
-        ctx.fillStyle = '#1e293b'; ctx.fillRect(w/2-35, h/2-90, 70, 180);
-        ctx.fillStyle = 'rgba(239,68,68,0.6)';
-        [[w/2-10,h/2-40,5],[w/2+12,h/2-25,8],[w/2-8,h/2,6],[w/2+5,h/2+15,7],
-         [w/2-15,h/2+35,9],[w/2+10,h/2-5,5],[w/2-4,h/2+55,6]]
-          .forEach(([cx,cy,r]) => { ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill(); });
-      }
+      };
     }
-  };
+  }
 
-  // ========================================
-  // 5. LOCALSTORAGE INIT
-  // ========================================
-  const initState = () => {
-    const savedUser = lsGet('gravity_user');
-    if (savedUser && savedUser.name) state.user = { ...DEFAULT_USER, ...savedUser };
-
-    const savedHistory = lsGet('gravity_history', []);
-    state.history = Array.isArray(savedHistory) ? savedHistory : [];
-    if (state.history.length === 0) {
-      state.history = [
-        { id:'H1', type:'wound',   title:'Wound Dressing Optimization',    desc:'Polymer: Chitosan | Glycerol: 20% | Crosslinker: 1.5%', result:'Tensile: 18.4 MPa | Degradation: 15 Days',      date:'2026-07-16 14:24' },
-        { id:'H2', type:'cardiac', title:'Cardiac Fibrosis Assessment',    desc:'CVF: 8.5% | NT-proBNP: 350 pg/mL | Age: 58',           result:'Event Probability: 28% (Moderate Risk)',           date:'2026-07-15 11:10' }
-      ];
-      lsSet('gravity_history', state.history);
+  async function downloadPdfEndpoint(endpoint, fallbackFilename) {
+    const base = getApiBase();
+    const token = getToken();
+    if (!base || !token) {
+      showToast('Sign in with a connected backend to export PDF reports.', 'error');
+      return;
     }
 
-    const savedAppts = lsGet('gravity_appointments', []);
-    state.appointments = Array.isArray(savedAppts) ? savedAppts : [];
-
-    state.woundRuns   = state.history.filter(h => h && h.type === 'wound').length;
-    state.cardiacRuns = state.history.filter(h => h && h.type === 'cardiac').length;
-    state.imageRuns   = state.history.filter(h => h && h.type === 'image-diagnosis').length;
-  };
-  initState();
-
-  // ========================================
-  // 6. TOAST ENGINE
-  // ========================================
-  const showToast = (message, type = 'info') => {
     try {
-      const container = $('toast-container');
-      if (!container) return;
-      const toast = document.createElement('div');
-      toast.className = `toast ${type}`;
-      const icons = { success: '[+]', error: '[!]', info: '[i]' };
-      toast.innerHTML = `<span>${icons[type] || '[i]'}</span><div>${message}</div>`;
-      container.appendChild(toast);
-      setTimeout(() => { try { toast.remove(); } catch {} }, 4000);
-    } catch (e) { console.warn('Toast error:', e); }
+      const res = await fetch(`${base}${endpoint}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        let msg = 'Failed to generate PDF report.';
+        try {
+          const errJson = await res.json();
+          msg = errJson.message || msg;
+        } catch {}
+        showToast(msg, 'error');
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('PDF medical report downloaded.', 'success');
+    } catch {
+      showToast('Network error downloading PDF report.', 'error');
+    }
+  }
+
+  // Client-side image compression for upload performance (max 1280px, JPEG/PNG)
+  function compressImageFile(file, maxDim = 1280, quality = 0.85) {
+    return new Promise((resolve) => {
+      if (!file || !file.type.startsWith('image/') || file.size < 250 * 1024) {
+        resolve(file);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+          canvas.toBlob(
+            (blob) => {
+              if (!blob || blob.size >= file.size) {
+                resolve(file);
+                return;
+              }
+              resolve(new File([blob], file.name, { type: outMime }));
+            },
+            outMime,
+            quality
+          );
+        };
+        img.onerror = () => resolve(file);
+        img.src = ev.target.result;
+      };
+      reader.onerror = () => resolve(file);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ==========================================
+  // 2. STATE & API HEALTH CHECK
+  // ==========================================
+  const state = {
+    user: null,
+    dashboard: null,
+    reports: [],
+    doctors: [],
+    appointments: [],
+    reminders: [],
+    chatHistory: [],
+    activePreset: 'ulcer',
+    customImageObj: null,
+    customImageFile: null,
+    cardiacImageFile: null,
+    lastWoundResult: null,
+    lastWoundRecordId: null,
+    lastCardiacResult: null,
+    lastCardiacRecordId: null,
+    lastVisionRecordId: null,
+    selectedDoctor: null,
+    confirmCallback: null
   };
 
-  // ========================================
-  // 7. LIVE CLOCK
-  // ========================================
-  const updateClock = () => {
-    try {
-      const el = $('live-datetime');
-      if (!el) return;
-      const now = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      el.innerText = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-    } catch {}
-  };
+  function updateApiConnectionUI(connected, label) {
+    const pill = $('btn-open-api-config');
+    const txt = $('api-status-text');
+    const banner = $('api-connection-banner');
+    if (pill) {
+      pill.classList.toggle('online', connected);
+      pill.classList.toggle('offline', !connected);
+    }
+    if (txt) txt.textContent = label || (connected ? 'API Connected' : 'API Offline');
+    if (banner) {
+      banner.classList.toggle('hidden', Boolean(getApiBase()) && connected);
+    }
+  }
+
+  async function checkBackendHealth(retries = 2) {
+    const base = getApiBase();
+    if (!base) {
+      updateApiConnectionUI(false, 'Configure API URL');
+      return false;
+    }
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+        const res = await fetch(`${base}/health`, controller ? { signal: controller.signal } : {});
+        if (timer) clearTimeout(timer);
+        if (res.ok) {
+          updateApiConnectionUI(true, 'API Connected');
+          return true;
+        }
+        if (attempt < retries && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          updateApiConnectionUI(false, 'Waking Server...');
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+        updateApiConnectionUI(false, 'API Unavailable');
+        return false;
+      } catch {
+        if (attempt < retries) {
+          updateApiConnectionUI(false, 'Waking Server...');
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+        updateApiConnectionUI(false, 'API Offline');
+        return false;
+      }
+    }
+    return false;
+  }
+
+  // ==========================================
+  // 3. CLOCK & CONFIRMATION MODAL
+  // ==========================================
+  function updateClock() {
+    const el = $('live-datetime');
+    if (!el) return;
+    const now = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    el.textContent = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
+  }
   setInterval(updateClock, 1000);
   updateClock();
 
-  // ========================================
-  // 8. VIEW ROUTING
-  // ========================================
+  function openConfirmModal({ title, message, proceedLabel = 'Delete', onConfirm }) {
+    setText('confirm-modal-title', title || 'Confirm Action');
+    setText('confirm-modal-message', message || 'Are you sure?');
+    const proceedBtn = $('btn-confirm-proceed');
+    if (proceedBtn) proceedBtn.textContent = proceedLabel;
+    state.confirmCallback = onConfirm;
+    $('confirm-modal')?.classList.add('active');
+  }
+
+  function closeConfirmModal() {
+    state.confirmCallback = null;
+    $('confirm-modal')?.classList.remove('active');
+  }
+
+  $('btn-confirm-close')?.addEventListener('click', closeConfirmModal);
+  $('btn-confirm-cancel')?.addEventListener('click', closeConfirmModal);
+  $('btn-confirm-proceed')?.addEventListener('click', async () => {
+    const fn = state.confirmCallback;
+    closeConfirmModal();
+    if (typeof fn === 'function') await fn();
+  });
+
+  // API Settings Modal
+  function openApiConfigModal() {
+    const input = $('api-base-input');
+    if (input) input.value = getApiBase();
+    $('api-config-modal')?.classList.add('active');
+  }
+  $('btn-open-api-config')?.addEventListener('click', openApiConfigModal);
+  $('btn-open-api-config-auth')?.addEventListener('click', openApiConfigModal);
+  $('btn-auth-api-settings')?.addEventListener('click', openApiConfigModal);
+  $('btn-api-modal-close')?.addEventListener('click', () => $('api-config-modal')?.classList.remove('active'));
+  $('btn-api-reset')?.addEventListener('click', async () => {
+    window.GRAVITY_RUNTIME?.setApiBase('');
+    $('api-config-modal')?.classList.remove('active');
+    await checkBackendHealth();
+    showToast('Reset backend API URL to environment default.', 'info');
+  });
+  $('api-config-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = $('api-base-input')?.value || '';
+    const saved = window.GRAVITY_RUNTIME?.setApiBase(val);
+    if (!saved) {
+      showToast('Enter a valid http:// or https:// backend URL.', 'error');
+      return;
+    }
+    const ok = await checkBackendHealth();
+    $('api-config-modal')?.classList.remove('active');
+    showToast(ok ? `Connected to ${saved}` : `Saved ${saved}, but health check failed.`, ok ? 'success' : 'error');
+  });
+
+  // ==========================================
+  // 4. USER UI & VIEW NAVIGATION
+  // ==========================================
   const viewMeta = {
-    dashboard:       { title: 'Dashboard',                subtitle: 'Welcome to Self Care diagnostic portal.' },
-    wound:           { title: 'Wound Dressing Optimizer', subtitle: 'Polymeric film formulation optimization tool.' },
-    cardiac:         { title: 'Cardiac Fibrosis Assessment', subtitle: 'Cardiovascular biomarker risk assessment.' },
-    'image-diagnosis': { title: 'AI Image Diagnosis',    subtitle: 'Computer vision based clinical identification.' },
-    doctors:         { title: 'Doctor Consultancy',       subtitle: 'Book specialized medical consults.' },
-    profile:         { title: 'Profile & History',        subtitle: 'Configure account and view analysis history.' }
+    dashboard: {
+      title: 'Smart Patient Dashboard',
+      subtitle: 'Live clinical tracking, wound care optimization & cardiac risk insights.'
+    },
+    wound: {
+      title: 'Advanced Wound Care Optimizer',
+      subtitle: 'Wound geometry, polymer ratios, mechanical strength & formulation comparison.'
+    },
+    cardiac: {
+      title: 'Cardiac Fibrosis Assessment',
+      subtitle: 'Clinical biomarkers, risk attribution & historical trajectory comparison.'
+    },
+    'image-diagnosis': {
+      title: 'AI Vision Diagnostic Scanner',
+      subtitle: 'Validated clinical image upload & Gemini AI observation when configured.'
+    },
+    chatbot: {
+      title: 'AI Health Assistant',
+      subtitle: 'Medical terminology explanations, report context & emergency symptom triage.'
+    },
+    reports: {
+      title: 'Medical Report Analyzer & Archive',
+      subtitle: 'Analyze lab panels, search records by date/module & download PDF reports.'
+    },
+    doctors: {
+      title: 'Doctor Consultation & Care Team',
+      subtitle: 'Manage physician contacts and submit consent-controlled consultation requests.'
+    },
+    appointments: {
+      title: 'My Consultations',
+      subtitle: 'Review appointment statuses, shared medical reports & consultation notes.'
+    },
+    reminders: {
+      title: 'Health Reminders',
+      subtitle: 'Schedule medications, dressing changes, follow-ups & wellness reminders.'
+    },
+    profile: {
+      title: 'Profile & Account Security',
+      subtitle: 'Manage clinical background details, password security & health exports.'
+    }
   };
 
-  const switchView = (targetId) => {
-    try {
-      $$('.content-view').forEach(v => v.classList.remove('active-view'));
-      const section = $(`view-${targetId}`);
-      if (section) section.classList.add('active-view');
+  function updateUserUI() {
+    if (!state.user) return;
+    const name = state.user.name || 'Patient';
+    const initials = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join('')
+      .substring(0, 2)
+      .toUpperCase() || 'PT';
 
-      $$('.nav-item').forEach(n => {
-        if (n.getAttribute('data-target') === targetId) n.classList.add('active');
-        else n.classList.remove('active');
-      });
+    setText('sidebar-user-name', name);
+    setText('sidebar-user-email', state.user.email || '');
+    setText('sidebar-user-avatar', initials);
+    setText('profile-name-display', name);
+    setText('profile-email-display', state.user.email || '');
+    setText('profile-avatar-display', initials);
 
-      const meta = viewMeta[targetId] || {};
-      setText('page-title',    meta.title    || '');
-      setText('page-subtitle', meta.subtitle || '');
+    if ($('prof-input-name')) $('prof-input-name').value = state.user.name || '';
+    if ($('prof-input-phone')) $('prof-input-phone').value = state.user.phone || '';
+    if ($('prof-input-age')) $('prof-input-age').value = state.user.age ?? '';
+    if ($('prof-input-sex')) $('prof-input-sex').value = state.user.biologicalSex || 'Unspecified';
+    if ($('prof-input-blood')) $('prof-input-blood').value = state.user.bloodGroup || '';
+    if ($('prof-input-allergies')) $('prof-input-allergies').value = state.user.allergies || '';
+    if ($('prof-input-emergency')) $('prof-input-emergency').value = state.user.emergencyContact || '';
+    if ($('prof-input-conditions')) $('prof-input-conditions').value = state.user.chronicConditions || '';
+    if ($('prof-input-bio')) $('prof-input-bio').value = state.user.bio || '';
+  }
 
-      if (targetId === 'doctors')   { renderDoctors('all'); }
-      else if (targetId === 'profile')   { renderHistoryLog(); }
-      else if (targetId === 'dashboard') { updateDashboardData(); }
-    } catch (e) { console.warn('switchView error:', e); }
-  };
+  function updateNavBadges() {
+    setText('reports-count-badge', String(state.reports.length));
+    setText(
+      'appt-count-badge',
+      String(state.appointments.filter((a) => a.status !== 'Cancelled').length)
+    );
+    setText(
+      'reminder-count-badge',
+      String(state.reminders.filter((r) => r.status === 'active').length)
+    );
+  }
 
-  // Nav item clicks
-  $$('.nav-item').forEach(item => {
-    item.addEventListener('click', e => {
+  function closeMobileSidebar() {
+    $('sidebar')?.classList.remove('mobile-open');
+    $('sidebar-backdrop')?.classList.remove('active');
+  }
+
+  function switchView(targetId) {
+    $$('.content-view').forEach((v) => v.classList.remove('active-view'));
+    const section = $(`view-${targetId}`);
+    if (section) section.classList.add('active-view');
+
+    $$('.nav-item').forEach((n) => {
+      n.classList.toggle('active', n.getAttribute('data-target') === targetId);
+    });
+
+    const meta = viewMeta[targetId] || {};
+    setText('page-title', meta.title || 'GRAVITY AI');
+    setText('page-subtitle', meta.subtitle || '');
+
+    closeMobileSidebar();
+
+    if (targetId === 'dashboard') refreshDashboard();
+    else if (targetId === 'wound') drawWoundComparisonChart();
+    else if (targetId === 'cardiac') drawCardiacGauge();
+    else if (targetId === 'image-diagnosis') drawVisionCanvas();
+    else if (targetId === 'chatbot') loadChatHistory();
+    else if (targetId === 'reports') loadReports();
+    else if (targetId === 'doctors') loadDoctors();
+    else if (targetId === 'appointments') loadAppointments();
+    else if (targetId === 'reminders') loadReminders();
+  }
+
+  $$('.nav-item').forEach((item) => {
+    item.addEventListener('click', (e) => {
       e.preventDefault();
       switchView(item.getAttribute('data-target') || 'dashboard');
     });
   });
 
-  // Dashboard module cards & quick-nav buttons
-  $$('.trigger-view-nav, .module-card').forEach(el => {
-    el.addEventListener('click', e => {
-      const btn = e.target.closest('[data-target]');
-      if (btn) { e.stopPropagation(); switchView(btn.getAttribute('data-target')); }
-    });
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('.trigger-view-nav');
+    if (trigger && trigger.getAttribute('data-target')) {
+      e.preventDefault();
+      switchView(trigger.getAttribute('data-target'));
+    }
   });
 
-  // ========================================
-  // 9. AUTH SYSTEM
-  // ========================================
-  const authView = $('auth-view');
-  const appView  = $('app-view');
+  $('mobile-menu-btn')?.addEventListener('click', () => {
+    const isOpen = $('sidebar')?.classList.toggle('mobile-open');
+    $('sidebar-backdrop')?.classList.toggle('active', Boolean(isOpen));
+  });
+  $('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
+  $('mobile-chat-shortcut')?.addEventListener('click', () => switchView('chatbot'));
 
-  const showApp = () => {
-    if (authView) authView.classList.remove('active');
-    if (appView)  appView.classList.add('active');
-    updateProfileUI();
+  // ==========================================
+  // 5. AUTHENTICATION FLOW
+  // ==========================================
+  $('toggle-to-signup')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    $('signin-form')?.classList.remove('active');
+    $('signup-form')?.classList.add('active');
+  });
+
+  $('toggle-to-signin')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    $('signup-form')?.classList.remove('active');
+    $('signin-form')?.classList.add('active');
+  });
+
+  async function bootstrapSession() {
+    $('auth-view')?.classList.remove('active');
+    await Promise.all([
+      loadProfile(),
+      refreshDashboard(),
+      loadReports(),
+      loadAppointments(),
+      loadReminders()
+    ]);
     switchView('dashboard');
-  };
+  }
 
-  const showAuth = () => {
-    if (appView)  appView.classList.remove('active');
-    if (authView) authView.classList.add('active');
-    const sf = $('signin-form'), su = $('signup-form');
-    if (sf) sf.classList.add('active');
-    if (su) su.classList.remove('active');
-  };
+  $('signin-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('signin-email')?.value.trim() || '';
+    const password = $('signin-password')?.value || '';
+    if (!email || !password) {
+      showToast('Please enter both email address and password.', 'error');
+      return;
+    }
 
-  // Toggle between sign in / sign up
-  const toggleToSignup = $('toggle-to-signup');
-  const toggleToSignin = $('toggle-to-signin');
-  if (toggleToSignup) toggleToSignup.addEventListener('click', e => {
-    e.preventDefault();
-    const sf=$('signin-form'), su=$('signup-form');
-    if (sf) sf.classList.remove('active');
-    if (su) su.classList.add('active');
-  });
-  if (toggleToSignin) toggleToSignin.addEventListener('click', e => {
-    e.preventDefault();
-    const sf=$('signin-form'), su=$('signup-form');
-    if (sf) sf.classList.add('active');
-    if (su) su.classList.remove('active');
-  });
-
-  // Sign In
-  const signinForm = $('signin-form');
-  if (signinForm) signinForm.addEventListener('submit', e => {
-    e.preventDefault();
-    try {
-      const email = ($('signin-email') || {}).value || '';
-      if (email === DEFAULT_USER.email) {
-        state.user = { ...DEFAULT_USER };
+    const btn = e.target.querySelector('button[type="submit"]');
+    await withButtonLock(btn, 'Signing in...', async () => {
+      const res = await apiRequest('/auth/login', 'POST', { email, password });
+      if (res.ok && res.data.token) {
+        setToken(res.data.token);
+        state.user = res.data.user;
+        updateUserUI();
+        showToast(res.data.message || 'Signed in successfully.', 'success');
+        await bootstrapSession();
       } else {
-        state.user.name  = (email.split('@')[0] || 'User').toUpperCase();
-        state.user.email = email;
+        showToast(res.data.message || 'Invalid credentials.', 'error');
       }
-      lsSet('gravity_user', state.user);
-      showToast('Signed in as ' + state.user.name, 'success');
-      showApp();
-    } catch (err) { console.error('Sign in error:', err); showToast('Sign in failed', 'error'); }
+    });
   });
 
-  // Sign Up
-  const signupForm = $('signup-form');
-  if (signupForm) signupForm.addEventListener('submit', e => {
+  $('signup-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    try {
-      const name  = ($('signup-name')     || {}).value || 'New User';
-      const email = ($('signup-email')    || {}).value || '';
-      const pass  = ($('signup-password') || {}).value || '';
-      if (pass.length < 8) { showToast('Password must be at least 8 characters', 'error'); return; }
-      state.user = { name, email, phone: '+91 99999 88888', bio: 'Health Member' };
-      lsSet('gravity_user', state.user);
-      showToast('Account created! Welcome, ' + name, 'success');
-      showApp();
-    } catch (err) { console.error('Sign up error:', err); showToast('Sign up failed', 'error'); }
-  });
-
-  // Sign Out
-  const btnSignout = $('btn-signout-trigger');
-  if (btnSignout) btnSignout.addEventListener('click', () => {
-    showAuth();
-    showToast('Signed out successfully', 'info');
-  });
-
-  // Update Profile UI everywhere
-  const updateProfileUI = () => {
-    try {
-      const u = state.user || DEFAULT_USER;
-      const name  = u.name  || 'User';
-      const email = u.email || '';
-      const initial = name.charAt(0).toUpperCase() || 'U';
-
-      setText('sidebar-user-name',  name);
-      setText('sidebar-user-email', email);
-      setText('welcome-username',   name.split(' ')[0] || name);
-      setText('user-avatar-char',   initial);
-
-      const pName  = $('profile-name');
-      const pEmail = $('profile-email');
-      const pPhone = $('profile-phone');
-      const pBio   = $('profile-bio');
-      if (pName)  pName.value  = name;
-      if (pEmail) pEmail.value = email;
-      if (pPhone) pPhone.value = u.phone || '';
-      if (pBio)   pBio.value   = u.bio   || '';
-    } catch (e) { console.warn('updateProfileUI error:', e); }
-  };
-  updateProfileUI();
-
-  // Edit Profile
-  const profileEditForm = $('profile-edit-form');
-  if (profileEditForm) profileEditForm.addEventListener('submit', e => {
-    e.preventDefault();
-    try {
-      state.user.name  = ($('profile-name')  || {}).value || state.user.name;
-      state.user.phone = ($('profile-phone') || {}).value || '';
-      state.user.bio   = ($('profile-bio')   || {}).value || '';
-      lsSet('gravity_user', state.user);
-      updateProfileUI();
-      showToast('Profile updated successfully', 'success');
-    } catch (err) { console.error('Profile update error:', err); showToast('Update failed', 'error'); }
-  });
-
-  // ========================================
-  // 10. ADD HISTORY HELPER
-  // ========================================
-  const addHistoryItem = (type, title, desc, result) => {
-    try {
-      const now = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      const dateStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-      const log = { id: 'H' + Date.now(), type: type||'', title: title||'', desc: desc||'', result: result||'', date: dateStr };
-      state.history.unshift(log);
-      lsSet('gravity_history', state.history);
-    } catch (e) { console.warn('addHistoryItem error:', e); }
-  };
-
-  // ========================================
-  // 11. WOUND DRESSING MODULE
-  // ========================================
-  const bindSlider = (sliderId, displayId, suffix) => {
-    const slider = $(sliderId), display = $(displayId);
-    if (!slider || !display) return;
-    const update = () => { display.innerText = slider.value + (suffix || ''); };
-    slider.addEventListener('input', update);
-    update();
-  };
-
-  bindSlider('wound-plasticizer',  'wound-plasticizer-val',  '%');
-  bindSlider('wound-crosslinker',  'wound-crosslinker-val',  '%');
-  bindSlider('wound-drug',         'wound-drug-val',         '%');
-
-  const woundForm = $('wound-form');
-  if (woundForm) woundForm.addEventListener('submit', e => {
-    e.preventDefault();
-    try {
-      const polymer     = ($('wound-polymer')     || {}).value || 'chitosan';
-      const plasticizer = parseFloat(($('wound-plasticizer') || {}).value || 20);
-      const crosslinker = parseFloat(($('wound-crosslinker') || {}).value || 1.5);
-      const drug        = parseFloat(($('wound-drug')        || {}).value || 2);
-
-      const bases = {
-        chitosan: { strength:22, elongation:15, wvtr:1800, degradation:7 },
-        alginate:  { strength:14, elongation:25, wvtr:2600, degradation:4 },
-        cellulose: { strength:32, elongation:8,  wvtr:1400, degradation:20},
-        gelatin:   { strength:18, elongation:12, wvtr:2000, degradation:3 }
-      };
-      const base = bases[polymer] || bases.chitosan;
-      const pR   = plasticizer / 50.0;
-      const cR   = crosslinker / 5.0;
-      const vary = () => 0.97 + Math.random() * 0.06;
-
-      const strength   = (base.strength   * (1 - pR*0.7) * (1 + cR*1.5) * vary()).toFixed(1);
-      const elongation = Math.round(base.elongation * (1 + pR*5.0) * (1 - cR*0.6) * vary());
-      const wvtr       = Math.round(base.wvtr       * (1 + pR*0.3) * (1 - cR*0.4) * vary());
-      const degradation= Math.round(base.degradation * (1 + cR*4.0) * vary());
-      const antibac    = drug === 0 ? '0.0' : (5.0 + drug * 1.9 * vary()).toFixed(1);
-
-      // KPI fields
-      setHTML('res-wound-strength',   `${strength} <span class="kpi-unit">MPa</span>`);
-      setHTML('res-wound-elongation', `${elongation} <span class="kpi-unit">%</span>`);
-      setHTML('res-wound-wvtr',       `${wvtr} <span class="kpi-unit">g/m/d</span>`);
-      setHTML('res-wound-antibac',    `${antibac} <span class="kpi-unit">mm</span>`);
-      setText('res-wound-degradation', degradation);
-
-      setText('res-wound-strength-desc',   parseFloat(strength)   > 20 ? 'High load-bearing resilience'    : parseFloat(strength)   > 10 ? 'Standard wound compliance'     : 'Fragile mechanical structure');
-      setText('res-wound-elongation-desc', elongation > 80  ? 'Highly elastic film'              : elongation > 30  ? 'Medium elasticity profile'          : 'Brittle film (rigid structure)');
-      setText('res-wound-wvtr-desc',       wvtr       > 2500? 'Highly breathable (high fluid loss)': wvtr > 1500? 'Ideal moist recovery barrier'        : 'Occlusive (dense dressing)');
-      setText('res-wound-antibac-desc',    parseFloat(antibac)>15 ? 'Excellent microbial zone'          : parseFloat(antibac)>5   ? 'Standard antibacterial retardant'  : 'No bioactive resistance');
-
-      // Circular gauge
-      const degCircle = $('res-wound-deg-circle');
-      if (degCircle) {
-        const offset = 251.2 - (251.2 * Math.min(degradation / 80, 1));
-        degCircle.style.strokeDashoffset = offset;
-      }
-
-      // Radar SVG
-      const radar = $('res-wound-radar');
-      if (radar) {
-        const ns = Math.min((parseFloat(strength) / 40) * 100, 100);
-        const ne = Math.min((elongation / 150) * 100, 100);
-        const nw = Math.min((wvtr / 3500) * 100, 100);
-        const na = Math.min((parseFloat(antibac) / 25) * 100, 100);
-        radar.setAttribute('points',
-          `${100},${100-(ns*0.8)} ${100+(ne*0.8)},100 ${100},${100+(nw*0.8)} ${100-(na*0.8)},100`);
-      }
-
-      // Recommendation
-      let rec = 'Balanced standard film suitable for general purpose biocompatible wound linings.';
-      if (parseFloat(strength) > 22 && wvtr < 1800) rec = 'High-durability occlusive barrier. Ideal for dry surgical incisions.';
-      else if (elongation > 60 && wvtr > 2200)      rec = 'Flexible absorbent matrix. Ideal for pressure ulcers and exudating burns.';
-      else if (parseFloat(antibac) > 12)             rec = 'Active curcumin additive produces antibacterial zones. Recommended for infected wounds.';
-      setText('res-wound-recommendation', rec);
-
-      // Show results
-      addClass('wound-placeholder', 'hidden');
-      remClass('wound-result',      'hidden');
-
-      state.woundRuns++;
-      addHistoryItem('wound', 'Wound Dressing Optimization',
-        `Polymer: ${polymer.toUpperCase()} | Plasticizer: ${plasticizer}% | Crosslinker: ${crosslinker}%`,
-        `Tensile: ${strength} MPa | Antibac: ${antibac} mm | Degradation: ${degradation} Days`);
-      showToast('AI Simulation completed', 'success');
-    } catch (err) { console.error('Wound form error:', err); showToast('Simulation failed. Please check inputs.', 'error'); }
-  });
-
-  // ========================================
-  // 12. CARDIAC FIBROSIS MODULE
-  // ========================================
-  const bindSliderCustom = (sliderId, displayId, formatter) => {
-    const slider = $(sliderId), display = $(displayId);
-    if (!slider || !display) return;
-    const update = () => { display.innerText = formatter(slider.value); };
-    slider.addEventListener('input', update);
-    update();
-  };
-
-  bindSliderCustom('card-cvf',      'card-cvf-val',      v => `${v}%`);
-  bindSliderCustom('card-ntprobnp', 'card-ntprobnp-val', v => `${v} pg/mL`);
-  bindSliderCustom('card-gal3',     'card-gal3-val',     v => `${v}`);
-  bindSliderCustom('card-lge',      'card-lge-val',      v => v == -1 ? 'No MRI' : `${v}%`);
-
-  const cardiacForm = $('cardiac-form');
-  if (cardiacForm) cardiacForm.addEventListener('submit', e => {
-    e.preventDefault();
-    try {
-      const cvf      = parseFloat(($('card-cvf')      || {}).value || 8.5);
-      const ntprobnp = parseFloat(($('card-ntprobnp') || {}).value || 350);
-      const gal3     = parseFloat(($('card-gal3')     || {}).value || 12.5);
-      const age      = parseInt  (($('card-age')      || {}).value || 58);
-      const sbp      = parseInt  (($('card-sbp')      || {}).value || 135);
-      const dbp      = parseInt  (($('card-dbp')      || {}).value || 85);
-      const lge      = parseInt  (($('card-lge')      || {}).value || -1);
-
-      let score = 0;
-      score += (cvf / 30) * 40;
-      score += (ntprobnp / 5000) * 20;
-      score += (gal3 / 50) * 15;
-      score += ((age - 20) / 80) * 10;
-      if (sbp > 140 || dbp > 90) score += 10;
-      if (lge !== -1) score += (lge / 40) * 20;
-      const scoreVal = Math.max(5, Math.min(98, Math.round(score + (Math.random()*8 - 4))));
-
-      let riskLevel = 'Low Risk', riskClass = 'badge-success', metaDesc = '';
-      if      (scoreVal < 18) { riskLevel='Low Risk';      riskClass='badge-success'; metaDesc='Normal collagen fractions. Annual cardiovascular screening recommended.'; }
-      else if (scoreVal < 45) { riskLevel='Moderate Risk'; riskClass='badge-warning'; metaDesc='Mild to moderate myocardial tissue remodeling. Recommend ACE inhibitors and follow-up scheduling.'; }
-      else                    { riskLevel='High Risk';     riskClass='badge-danger';  metaDesc='CRITICAL. Severe fibrotic remodeling detected. Immediate cardiac consult and echocardiography required.'; }
-
-      setText('res-cardiac-probability', `${scoreVal}%`);
-      setText('res-cardiac-level',       riskLevel);
-      setText('res-cardiac-meta-desc',   metaDesc);
-      const lvlEl = $('res-cardiac-level');
-      if (lvlEl) lvlEl.className = `risk-level-tag badge ${riskClass}`;
-
-      // Risk circle
-      const circle = $('res-cardiac-risk-circle');
-      if (circle) circle.style.strokeDashoffset = 263.8 - (263.8 * (scoreVal/100));
-
-      // Survival curve
-      const dropRate = scoreVal / 100;
-      const mapY = pct => 130 - ((pct / 100) * 110);
-      const h0 = mapY(100);
-      const h1 = mapY(Math.round(100 - dropRate*12));
-      const h2 = mapY(Math.round(100 - dropRate*12 - dropRate*18));
-      const h3 = mapY(Math.round(100 - dropRate*12 - dropRate*18 - dropRate*25));
-      const h5 = mapY(Math.max(10, Math.round(100 - dropRate*12 - dropRate*18 - dropRate*25 - dropRate*35)));
-      const pathD = `M 40 ${h0} L 125 ${h1} L 210 ${h2} L 295 ${h3} L 380 ${h5}`;
-      const curve = $('res-cardiac-curve'), area = $('res-cardiac-curve-area');
-      if (curve) curve.setAttribute('d', pathD);
-      if (area)  area.setAttribute('d',  `${pathD} L 380 130 L 40 130 Z`);
-
-      // Waterfall
-      const waterfall = $('res-cardiac-waterfall');
-      if (waterfall) {
-        let factors = [
-          { name:'Collagen Volume (CVF)',  val: Math.round(cvf * 1.8) },
-          { name:'NT-proBNP Serum',        val: Math.round((ntprobnp/5000)*45) },
-          { name:'Galectin-3 level',       val: Math.round((gal3/50)*35) },
-          { name:'Patient Age factor',     val: Math.round(((age-20)/80)*20) }
-        ];
-        if (lge !== -1) factors.push({ name:'LGE-CMR Scar volume', val: Math.round(lge*2.2) });
-        factors.sort((a,b) => b.val - a.val);
-        waterfall.innerHTML = '';
-        factors.forEach(f => {
-          const row = document.createElement('div');
-          row.className = 'factor-bar-row';
-          row.innerHTML = `
-            <span class="factor-name" title="${f.name}">${f.name}</span>
-            <div class="factor-bar-outer"><div class="factor-bar-inner" style="width:${Math.min(100,Math.max(5,f.val))}%"></div></div>
-            <span class="factor-val">+${f.val}%</span>`;
-          waterfall.appendChild(row);
-        });
-      }
-
-      addClass('cardiac-placeholder', 'hidden');
-      remClass('cardiac-result', 'hidden');
-
-      state.cardiacRuns++;
-      addHistoryItem('cardiac', 'Cardiac Fibrosis Assessment',
-        `CVF: ${cvf}% | NT-proBNP: ${ntprobnp} pg/mL | Age: ${age}`,
-        `Event Probability: ${scoreVal}% (${riskLevel})`);
-      showToast('Cardiac Risk evaluation completed', 'success');
-    } catch (err) { console.error('Cardiac form error:', err); showToast('Evaluation failed. Check inputs.', 'error'); }
-  });
-
-  // ========================================
-  // 13. AI IMAGE DIAGNOSIS MODULE
-  // ========================================
-  const imgDropZone      = $('img-drop-zone');
-  const imgUploadInput   = $('img-upload-input');
-  const dropPlaceholder  = $('drop-zone-placeholder');
-  const imgPreviewCont   = $('img-preview-container');
-  const imgPreview       = $('img-uploaded-preview');
-  const scannerGrid      = $('scanner-grid');
-  const btnRunDiagnosis  = $('btn-run-diagnosis');
-
-  const setImagePreview = (src) => {
-    try {
-      if (imgPreview)      imgPreview.src = src;
-      if (dropPlaceholder) dropPlaceholder.classList.add('hidden');
-      if (imgPreviewCont)  imgPreviewCont.classList.remove('hidden');
-      if (btnRunDiagnosis) btnRunDiagnosis.disabled = false;
-    } catch (e) { console.warn('setImagePreview error:', e); }
-  };
-
-  const loadFileAsDataURL = (file) => {
-    if (!file || !file.type.startsWith('image/')) {
-      showToast('Please upload a valid image file.', 'error'); return;
+    const name = $('signup-name')?.value.trim() || '';
+    const email = $('signup-email')?.value.trim() || '';
+    const password = $('signup-password')?.value || '';
+    if (name.length < 2) {
+      showToast('Full name must be at least 2 characters.', 'error');
+      return;
     }
-    const reader = new FileReader();
-    reader.onerror = () => showToast('Failed to read file.', 'error');
-    reader.onload  = (ev) => {
-      if (btnRunDiagnosis) btnRunDiagnosis.removeAttribute('data-active-preset');
-      setImagePreview(ev.target.result);
-      showToast('Image uploaded successfully', 'info');
+    if (password.length < 8) {
+      showToast('Password must be at least 8 characters.', 'error');
+      return;
+    }
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    await withButtonLock(btn, 'Creating Account...', async () => {
+      const res = await apiRequest('/auth/signup', 'POST', { name, email, password });
+      if (res.ok && res.data.token) {
+        setToken(res.data.token);
+        state.user = res.data.user;
+        updateUserUI();
+        showToast(res.data.message || 'Account created.', 'success');
+        await bootstrapSession();
+      } else {
+        showToast(res.data.message || 'Registration failed.', 'error');
+      }
+    });
+  });
+
+  $('btn-signout')?.addEventListener('click', async () => {
+    await apiRequest('/auth/logout', 'POST');
+    handleUnauthorized();
+    state.reports = [];
+    state.appointments = [];
+    state.reminders = [];
+    state.chatHistory = [];
+    updateNavBadges();
+    showToast('Signed out securely.', 'info');
+  });
+
+  // ==========================================
+  // 6. SMART PATIENT DASHBOARD
+  // ==========================================
+  async function loadProfile() {
+    const res = await apiRequest('/profile');
+    if (res.ok && res.data.user) {
+      state.user = res.data.user;
+      updateUserUI();
+    }
+  }
+
+  async function refreshDashboard() {
+    const res = await apiRequest('/dashboard/summary');
+    if (!res.ok || !res.data.data) return;
+
+    const d = res.data.data;
+    state.dashboard = d;
+
+    setText('dash-stat-total', String(d.counts?.totalAssessments ?? 0));
+    setText('dash-stat-wound', String(d.counts?.woundCount ?? 0));
+    setText('dash-stat-cardiac', String(d.counts?.cardiacCount ?? 0));
+    setText('dash-stat-reminders', String(d.counts?.activeRemindersCount ?? 0));
+
+    renderDashboardRecommendations(d.recommendations || []);
+    renderDashboardRecent(d.recentReports || []);
+    renderDashboardReminders(d.upcomingReminders || []);
+    drawDashboardWoundChart(d.woundProgress || []);
+    drawDashboardCardiacChart(d.cardiacHistory || []);
+  }
+
+  function renderDashboardRecommendations(recs) {
+    const el = $('dash-recommendations-list');
+    if (!el) return;
+    if (!recs.length) {
+      el.innerHTML = '<p class="text-muted text-sm">Run assessments to unlock personalized guidance.</p>';
+      return;
+    }
+    el.innerHTML = recs
+      .map(
+        (r) => `
+      <div class="rec-card priority-${escapeHtml(r.priority || 'normal')}">
+        <div>
+          <h4 class="text-sm">${escapeHtml(r.title)}</h4>
+          <p class="text-xs text-muted mt-xs">${escapeHtml(r.detail)}</p>
+        </div>
+      </div>`
+      )
+      .join('');
+  }
+
+  function renderDashboardRecent(items) {
+    const el = $('dash-recent-list');
+    if (!el) return;
+    if (!items.length) {
+      el.innerHTML = '<p class="text-muted text-center py-md">No diagnostic runs recorded yet. Launch a module above to get started.</p>';
+      return;
+    }
+    el.innerHTML = items
+      .slice(0, 5)
+      .map(
+        (item) => `
+      <div class="action-tile my-sm" style="cursor:default;">
+        <div class="tile-icon ${item.type === 'wound' ? 'icon-cyan' : item.type === 'cardiac' ? 'icon-purple' : 'icon-pink'}">
+          <svg><use href="#icon-${item.type === 'wound' ? 'wound' : item.type === 'cardiac' ? 'heart' : item.type === 'lab-report' ? 'reports' : 'image'}"></use></svg>
+        </div>
+        <div class="tile-content">
+          <h4>${escapeHtml(item.title)}</h4>
+          <p class="text-xs">${escapeHtml(item.result || item.desc)}</p>
+        </div>
+        <span class="badge ${riskBadgeClass(item.riskLevel)}">${escapeHtml(item.riskLevel || 'Info')}</span>
+      </div>`
+      )
+      .join('');
+  }
+
+  function renderDashboardReminders(items) {
+    const el = $('dash-reminders-list');
+    if (!el) return;
+    if (!items.length) {
+      el.innerHTML = '<p class="text-muted text-center py-md">No active reminders scheduled.</p>';
+      return;
+    }
+    el.innerHTML = items
+      .slice(0, 4)
+      .map((r) => {
+        const dueStr = new Date(r.dueAt).toLocaleString();
+        return `
+      <div class="reminder-row">
+        <div>
+          <h4 class="text-sm">${escapeHtml(r.title)}</h4>
+          <p class="text-xs text-muted">${escapeHtml(r.category)} &bull; Due ${escapeHtml(dueStr)}</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs btn-dash-complete-rem" data-id="${escapeHtml(r._id)}">Done</button>
+      </div>`;
+      })
+      .join('');
+
+    $$('.btn-dash-complete-rem').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const res = await apiRequest(`/reminders/${id}`, 'PATCH', { status: 'completed' });
+        if (res.ok) {
+          showToast('Reminder marked completed.', 'success');
+          await Promise.all([refreshDashboard(), loadReminders()]);
+        }
+      });
+    });
+  }
+
+  function drawEmptyCanvasState(ctx, w, h, title) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
+    ctx.font = '13px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, w / 2, h / 2);
+  }
+
+  function drawDashboardWoundChart(points) {
+    const canvas = $('canvas-dash-wound');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    if (!points.length) {
+      drawEmptyCanvasState(ctx, w, h, 'No wound care records saved yet.');
+      return;
+    }
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 35; y < h - 35; y += 38) {
+      ctx.beginPath();
+      ctx.moveTo(45, y);
+      ctx.lineTo(w - 20, y);
+      ctx.stroke();
+    }
+
+    const fitScores = points.map((p) => Number(p.fitScore ?? 70));
+    const areas = points.map((p) => Number(p.areaCm2 ?? 5));
+    const maxArea = Math.max(10, ...areas);
+    const stepX = points.length > 1 ? (w - 90) / (points.length - 1) : 0;
+
+    // Fit Score line (cyan)
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      const x = points.length === 1 ? w / 2 : 50 + i * stepX;
+      const y = h - 40 - (fitScores[i] / 100) * (h - 80);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#06b6d4';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Area points (emerald)
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      const x = points.length === 1 ? w / 2 : 50 + i * stepX;
+      const y = h - 40 - (areas[i] / maxArea) * (h - 80);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '10px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    points.forEach((p, i) => {
+      const x = points.length === 1 ? w / 2 : 50 + i * stepX;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText((p.date || '').slice(5), x, h - 14);
+      const fy = h - 40 - (fitScores[i] / 100) * (h - 80);
+      ctx.fillStyle = '#06b6d4';
+      ctx.beginPath();
+      ctx.arc(x, fy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#06b6d4';
+    ctx.fillText('— Fit Score (/100)', 50, 20);
+    ctx.fillStyle = '#10b981';
+    ctx.fillText('-- Wound Area (cm²)', 185, 20);
+  }
+
+  function drawDashboardCardiacChart(points) {
+    const canvas = $('canvas-dash-cardiac');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    if (!points.length) {
+      drawEmptyCanvasState(ctx, w, h, 'No cardiac assessments saved yet.');
+      return;
+    }
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 35; y < h - 35; y += 38) {
+      ctx.beginPath();
+      ctx.moveTo(45, y);
+      ctx.lineTo(w - 20, y);
+      ctx.stroke();
+    }
+
+    const stepX = points.length > 1 ? (w - 90) / (points.length - 1) : 0;
+
+    // Composite risk score line (purple)
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      const x = points.length === 1 ? w / 2 : 50 + i * stepX;
+      const val = Number(p.riskScore ?? 30);
+      const y = h - 40 - (val / 100) * (h - 80);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#8b5cf6';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // LVEF line (pink)
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      const x = points.length === 1 ? w / 2 : 50 + i * stepX;
+      const val = Number(p.lvefPct ?? 55);
+      const y = h - 40 - (val / 100) * (h - 80);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = '#ec4899';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '10px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    points.forEach((p, i) => {
+      const x = points.length === 1 ? w / 2 : 50 + i * stepX;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText((p.date || '').slice(5), x, h - 14);
+      const ry = h - 40 - (Number(p.riskScore ?? 30) / 100) * (h - 80);
+      ctx.fillStyle = '#8b5cf6';
+      ctx.beginPath();
+      ctx.arc(x, ry, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#8b5cf6';
+    ctx.fillText('— Composite Risk (/100)', 50, 20);
+    ctx.fillStyle = '#ec4899';
+    ctx.fillText('-- LVEF (%)', 220, 20);
+  }
+
+  function riskBadgeClass(riskLevel) {
+    if (riskLevel === 'Critical' || riskLevel === 'High') return 'badge-danger';
+    if (riskLevel === 'Moderate') return 'badge-warning';
+    if (riskLevel === 'Low') return 'badge-emerald';
+    return 'badge-cyan';
+  }
+
+  // ==========================================
+  // 7. ADVANCED WOUND CARE MODULE
+  // ==========================================
+  const woundRangeBindings = [
+    ['wound-polymer-ratio', 'val-polymer-ratio', '%'],
+    ['wound-glycerol', 'val-glycerol', '%'],
+    ['wound-crosslinker', 'val-crosslinker', '%'],
+    ['wound-thickness', 'val-thickness', ' mm']
+  ];
+  woundRangeBindings.forEach(([inputId, labelId, suffix]) => {
+    $(inputId)?.addEventListener('input', (e) => {
+      setText(labelId, `${e.target.value}${suffix}`);
+    });
+  });
+
+  $('wound-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('btn-wound-submit');
+    const payload = {
+      woundType: $('wound-type')?.value,
+      exudateLevel: $('wound-exudate')?.value,
+      lengthCm: parseFloat($('wound-length')?.value || 3.5),
+      widthCm: parseFloat($('wound-width')?.value || 2.5),
+      depthCm: parseFloat($('wound-depth')?.value || 0.4),
+      polymer: $('wound-polymer')?.value,
+      infectionRisk: $('wound-infection-risk')?.value,
+      polymerRatio: parseFloat($('wound-polymer-ratio')?.value || 75),
+      plasticizerPct: parseFloat($('wound-glycerol')?.value || 20),
+      crosslinkerPct: parseFloat($('wound-crosslinker')?.value || 1.5),
+      thicknessMm: parseFloat($('wound-thickness')?.value || 1.2),
+      additive: $('wound-additive')?.value
     };
-    reader.readAsDataURL(file);
-  };
 
-  // Drag-and-drop
-  if (imgDropZone) {
-    ['dragenter','dragover'].forEach(ev => {
-      imgDropZone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); imgDropZone.style.borderColor='var(--color-violet)'; });
-    });
-    ['dragleave','dragend'].forEach(ev => {
-      imgDropZone.addEventListener(ev, e => { e.preventDefault(); imgDropZone.style.borderColor=''; });
-    });
-    imgDropZone.addEventListener('drop', e => {
-      e.preventDefault(); e.stopPropagation(); imgDropZone.style.borderColor='';
-      const files = e.dataTransfer && e.dataTransfer.files;
-      if (files && files[0]) loadFileAsDataURL(files[0]);
-    });
-    imgDropZone.addEventListener('click', () => { if (imgUploadInput) imgUploadInput.click(); });
-  }
+    await withButtonLock(btn, 'Optimizing...', async () => {
+      const res = await apiRequest('/diagnostics/wound/optimize', 'POST', payload);
+      if (!res.ok || !res.data.data) {
+        showToast(res.data.message || 'Failed to compute optimization.', 'error');
+        return;
+      }
 
-  if (imgUploadInput) {
-    imgUploadInput.addEventListener('change', () => {
-      if (imgUploadInput.files && imgUploadInput.files[0]) loadFileAsDataURL(imgUploadInput.files[0]);
-      imgUploadInput.value = ''; // reset so same file can be selected again
-    });
-  }
+      const d = res.data.data;
+      state.lastWoundResult = d;
+      state.lastWoundRecordId = res.data.record?.id || null;
 
-  // Duration slider
-  bindSliderCustom('img-duration', 'img-duration-val', v => `${v} Days`);
+      const f = d.formulation;
+      setText('res-wound-tensile', `${f.tensileStrengthMPa} MPa`);
+      setText('res-wound-elongation', `${f.elongationPct}%`);
+      setText('res-wound-swelling', `${f.swellingPct}%`);
+      setText('res-wound-degrad', `${f.biodegradationDays} Days`);
+      setText('res-wound-wvtr', `${f.wvtrGmd} g/m²/d`);
+      setText('res-wound-fit', `${f.fitScore} / 100`);
 
-  // Quick-test presets
-  $$('.btn-preset').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      try {
-        const type = btn.getAttribute('data-preset');
-        const preset = mockImagePresets[type];
-        if (!preset) return;
+      const badge = $('wound-status-badge');
+      if (badge) {
+        badge.textContent = `${d.riskLevel} Complexity`;
+        badge.className = `badge ${riskBadgeClass(d.riskLevel)}`;
+      }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = 300; canvas.height = 300;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.fillStyle = '#111827'; ctx.fillRect(0,0,300,300);
-        preset.draw(ctx, 300, 300);
+      setText(
+        'res-wound-best-combo',
+        `Top Recommended Blend: ${d.recommendedComposition.name} (Fit Score ${d.recommendedComposition.fitScore}/100, Swelling ${d.recommendedComposition.swellingPct}%, Degradation ${d.recommendedComposition.biodegradationDays}d)`
+      );
 
-        setImagePreview(canvas.toDataURL('image/png'));
+      const recEl = $('res-wound-recommendation');
+      if (recEl) {
+        recEl.innerHTML = (d.recommendations || []).map((r) => `<p>&bull; ${escapeHtml(r)}</p>`).join('');
+      }
+      if (d.modelInfo?.disclaimer) {
+        setText('wound-model-disclaimer', d.modelInfo.disclaimer);
+      }
 
-        const ba = $('img-body-area'), dur = $('img-duration'), durVal = $('img-duration-val');
-        if (ba)     ba.value = preset.bodyArea;
-        if (dur)    dur.value = preset.duration;
-        if (durVal) durVal.innerText = `${preset.duration} Days`;
-        if (btnRunDiagnosis) btnRunDiagnosis.setAttribute('data-active-preset', type);
-        showToast(`Loaded: ${preset.title}`, 'info');
-      } catch (err) { console.warn('Preset load error:', err); }
+      $('btn-wound-pdf')?.classList.toggle('hidden', !state.lastWoundRecordId);
+      renderWoundComparisonTable(d.comparisons || []);
+      drawWoundComparisonChart();
+      showToast('Wound formulation optimized and saved.', 'success');
+      await loadReports();
     });
   });
 
-  // Pixel analyzer
-  const runPixelAnalysis = (imgEl) => {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 100; canvas.height = 100;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(imgEl, 0, 0, 100, 100);
-      const data = ctx.getImageData(0, 0, 100, 100).data;
+  $('btn-wound-pdf')?.addEventListener('click', () => {
+    if (state.lastWoundRecordId) {
+      downloadPdfEndpoint(`/reports/${state.lastWoundRecordId}/pdf`, 'GRAVITY_Wound_Report.pdf');
+    }
+  });
 
-      let red=0, necrotic=0, exudate=0, skin=0;
-      let minX=100,maxX=0,minY=100,maxY=0, hasLesion=false;
+  function renderWoundComparisonTable(rows) {
+    const el = $('wound-comparison-table');
+    if (!el || !rows.length) return;
+    el.innerHTML = `
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>Blend</th>
+            <th>Tensile</th>
+            <th>Swelling</th>
+            <th>Degrad.</th>
+            <th>Fit</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows
+            .map(
+              (r) => `
+            <tr>
+              <td><strong>${escapeHtml(r.label)}</strong><div class="text-xs text-muted">${escapeHtml(r.polymerLabel)}</div></td>
+              <td>${r.tensileStrengthMPa} MPa</td>
+              <td>${r.swellingPct}%</td>
+              <td>${r.biodegradationDays} d</td>
+              <td><span class="badge ${r.isCurrent ? 'badge-cyan' : 'badge-emerald'}">${r.fitScore}/100</span></td>
+            </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`;
+  }
 
-      const track = (x,y) => { hasLesion=true; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; };
+  function drawWoundComparisonChart() {
+    const canvas = $('canvas-wound-sim');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const comparisons = state.lastWoundResult?.comparisons;
 
-      for (let y=0; y<100; y++) {
-        for (let x=0; x<100; x++) {
-          const i=(y*100+x)*4, r=data[i], g=data[i+1], b=data[i+2];
-          if      (r<55 && g<55 && b<55)                                                  { necrotic++; track(x,y); }
-          else if (r>110 && g>110 && b<90 && Math.abs(r-g)<45)                            { exudate++;  track(x,y); }
-          else if (r>130 && g<110 && b<110 && (r/(g+1))>1.3 && (r/(b+1))>1.3)           { red++;      track(x,y); }
-          else if (r>90  && g>60  && b>40  && r>g && g>b)                                 { skin++; }
-        }
+    if (!comparisons || !comparisons.length) {
+      drawEmptyCanvasState(ctx, w, h, 'Submit wound parameters to visualize multi-blend comparison.');
+      return;
+    }
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = '11px Inter, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'left';
+    ctx.fillText('Formulation Fit Score (/100) vs Tensile (MPa) Across Candidate Blends', 24, 22);
+
+    const groupWidth = (w - 60) / comparisons.length;
+    comparisons.forEach((c, idx) => {
+      const gx = 35 + idx * groupWidth;
+      const barW = Math.min(34, groupWidth * 0.34);
+
+      const fitH = (c.fitScore / 100) * (h - 90);
+      ctx.fillStyle = c.isCurrent ? '#06b6d4' : '#10b981';
+      ctx.fillRect(gx, h - 42 - fitH, barW, fitH);
+
+      const tensileNorm = Math.min(100, (c.tensileStrengthMPa / 40) * 100);
+      const tenH = (tensileNorm / 100) * (h - 90);
+      ctx.fillStyle = '#8b5cf6';
+      ctx.fillRect(gx + barW + 6, h - 42 - tenH, barW, tenH);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(c.fitScore), gx + barW / 2, h - 46 - fitH);
+      ctx.fillText(`${c.tensileStrengthMPa}`, gx + barW + 6 + barW / 2, h - 46 - tenH);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(c.label.replace('Formulation', 'Yours'), gx + barW, h - 18);
+    });
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#06b6d4';
+    ctx.fillText('■ Fit Score', w - 110, 22);
+    ctx.fillStyle = '#8b5cf6';
+    ctx.fillText('■ Tensile', w - 24, 22);
+  }
+
+  // ==========================================
+  // 8. ADVANCED CARDIAC FIBROSIS ASSESSMENT
+  // ==========================================
+  $('cardiac-cvf')?.addEventListener('input', (e) => setText('val-cvf', `${e.target.value}%`));
+  $('cardiac-lvef')?.addEventListener('input', (e) => setText('val-lvef', `${e.target.value}%`));
+  $('cardiac-image-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0] || null;
+    state.cardiacImageFile = file;
+    setText(
+      'cardiac-image-status',
+      file ? `Attached: ${file.name} (${(file.size / 1024).toFixed(1)} KB)` : 'No image attached.'
+    );
+  });
+
+  $('cardiac-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('btn-cardiac-submit');
+
+    await withButtonLock(btn, 'Assessing...', async () => {
+      const formData = new FormData();
+      formData.append('age', $('cardiac-age')?.value || '58');
+      formData.append('biologicalSex', $('cardiac-sex')?.value || 'Unspecified');
+      formData.append('systolicBp', $('cardiac-sbp')?.value || '132');
+      formData.append('cvf', $('cardiac-cvf')?.value || '8.5');
+      formData.append('bnp', $('cardiac-bnp')?.value || '350');
+      if ($('cardiac-troponin')?.value) formData.append('hsTroponin', $('cardiac-troponin').value);
+      formData.append('lvef', $('cardiac-lvef')?.value || '52');
+      formData.append('hypertension', $('cardiac-htn')?.value || 'managed');
+      formData.append('smokingStatus', $('cardiac-smoking')?.value || 'never');
+      formData.append('diabetes', String(Boolean($('cardiac-diabetes')?.checked)));
+
+      if (state.cardiacImageFile) {
+        const compressed = await compressImageFile(state.cardiacImageFile);
+        formData.append('cardiacImage', compressed);
       }
 
-      const T=10000;
-      const rP=red/T*100, nP=necrotic/T*100, eP=exudate/T*100, sP=skin/T*100;
-      const rc = (b) => (b + Math.random()*4).toFixed(1) + '%';
-      const calcBbox = () => {
-        if (!hasLesion) return { top:'25%', left:'25%', width:'50%', height:'50%' };
-        const pad=4;
-        return { top:`${Math.max(0,minY-pad)}%`, left:`${Math.max(0,minX-pad)}%`, width:`${Math.min(100,maxX+pad)-Math.max(0,minX-pad)}%`, height:`${Math.min(100,maxY+pad)-Math.max(0,minY-pad)}%` };
-      };
+      const res = await apiRequest('/diagnostics/cardiac/assess', 'POST', formData, true);
+      if (!res.ok || !res.data.data) {
+        showToast(res.data.message || 'Cardiac assessment failed.', 'error');
+        return;
+      }
 
-      if (nP > 2.5) return {
-        title:'Necrotic Ulcerative Lesion', severity:'Critical (Grade 3)', severityClass:'badge-danger',
-        confidence:rc(88), etiology:'Ischemic Necrosis / Stage III Pressure Injury',
-        necrosis:`${Math.min(95,Math.round(nP*2.8))}% estimated`,
-        erythema: rP>2 ? 'Moderate peripheral erythema' : 'Mild peripheral erythema',
-        recs:['Obtain immediate surgical referral for debridement evaluation.','Initiate pressure offloading for affected region.','Apply silver alginate dressing and monitor for systemic sepsis.'],
-        bbox:calcBbox()
-      };
-      if (eP > 2.5) return {
-        title:'Purulent Exudating Wound', severity:'High (Infected)', severityClass:'badge-warning',
-        confidence:rc(85), etiology:'Bacterial Colonization / Biofilm Layer',
-        necrosis:'None detected', erythema:`Surrounding erythema (~${(rP>4?3.2:1.5)} cm margin)`,
-        recs:['Irrigate wound with sterile saline or prontosan.','Apply polyurethane foam or calcium alginate dressing.','Culture wound swab if purulence increases.'],
-        bbox:calcBbox()
-      };
-      if (rP > 4.5) return {
-        title:'Erythematous Site Infection', severity:'High (Erythema)', severityClass:'badge-warning',
-        confidence:rc(89), etiology:'Acute Dermatological Inflammation / Cellulitis',
-        necrosis:'0%', erythema:`Severe diffuse erythema (~${(rP*0.35).toFixed(1)} cm)`,
-        recs:['Outline redness margin with surgical pen to monitor spread.','Cleanse with mild soap/water; apply topical antibiotics.','Consult physician for oral antibiotic therapy evaluation.'],
-        bbox:calcBbox()
-      };
-      if (sP > 18) return {
-        title:'Healthy Healing Dermis', severity:'Normal (Healing)', severityClass:'badge-success',
-        confidence:rc(93), etiology:'Physiological granulation & re-epithelialization',
-        necrosis:'0%', erythema:'None detected',
-        recs:['Maintain clean dry dressing to protect from friction.','No clinical interventions required.','Healthy epithelial margins are closing normally.'],
-        bbox:{ top:'30%', left:'30%', width:'40%', height:'40%' }
-      };
-      return {
-        title:'Non-Clinical Object Detected', severity:'Unrecognized Scan', severityClass:'badge-secondary',
-        confidence:rc(42), etiology:'Insufficient skin/wound color signatures',
-        necrosis:'Indeterminate', erythema:'N/A',
-        recs:['Upload a close-up, well-lit photo of the patient skin area.','Avoid shadows, reflections, or clothing in frame.','Use one of the Quick Test Presets for demonstration.'],
-        bbox:{ top:'15%', left:'15%', width:'70%', height:'70%' }
-      };
-    } catch (err) {
-      console.warn('Pixel analysis error:', err);
-      return {
-        title:'Analysis Error', severity:'Unknown', severityClass:'badge-secondary',
-        confidence:'N/A', etiology:'Internal processing error',
-        necrosis:'N/A', erythema:'N/A',
-        recs:['Try uploading a different image.','Use one of the Quick Test Presets.'],
-        bbox:{ top:'25%', left:'25%', width:'50%', height:'50%' }
-      };
+      const d = res.data.data;
+      state.lastCardiacResult = d;
+      state.lastCardiacRecordId = res.data.record?.id || null;
+
+      const a = d.assessment;
+      const badge = $('cardiac-risk-badge');
+      if (badge) {
+        badge.textContent = `${a.riskLevel} Risk`;
+        badge.className = `badge ${riskBadgeClass(a.riskLevel)}`;
+      }
+      setText('res-cardiac-stage', a.stage);
+      setText('res-cardiac-score', `${a.compositeScore} / 100 (Est. ${a.eventProbPct}%)`);
+      setText('res-cardiac-stiff', a.myocardialStiffness);
+      setText('res-cardiac-remodel', a.remodelingAlert);
+      setText('res-cardiac-history', d.historicalComparison?.summary || '');
+      setText(
+        'res-cardiac-image-note',
+        d.imageAnalysis
+          ? `Image Preprocessed (${d.imageAnalysis.format}, ${d.imageAnalysis.dimensions}): ${d.imageAnalysis.note}`
+          : ''
+      );
+
+      const advEl = $('res-cardiac-advice');
+      if (advEl) {
+        advEl.innerHTML = (d.recommendations || []).map((r) => `<p>&bull; ${escapeHtml(r)}</p>`).join('');
+      }
+
+      $('btn-cardiac-pdf')?.classList.toggle('hidden', !state.lastCardiacRecordId);
+      drawCardiacGauge();
+      showToast('Cardiac fibrosis assessment completed and saved.', 'success');
+      await loadReports();
+    });
+  });
+
+  $('btn-cardiac-pdf')?.addEventListener('click', () => {
+    if (state.lastCardiacRecordId) {
+      downloadPdfEndpoint(`/reports/${state.lastCardiacRecordId}/pdf`, 'GRAVITY_Cardiac_Report.pdf');
+    }
+  });
+
+  function drawCardiacGauge() {
+    const canvas = $('canvas-cardiac-gauge');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const score = state.lastCardiacResult?.assessment?.compositeScore ?? 35;
+    const fb = state.lastCardiacResult?.factorBreakdown || {
+      cvfPoints: 18,
+      bnpPoints: 8,
+      lvefPoints: 3,
+      clinicalPoints: 6
+    };
+
+    // Left semicircular gauge
+    const cx = w * 0.27;
+    const cy = h * 0.68;
+    const radius = 74;
+
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI, 0, false);
+    ctx.stroke();
+
+    const grad = ctx.createLinearGradient(cx - radius, cy, cx + radius, cy);
+    grad.addColorStop(0, '#10b981');
+    grad.addColorStop(0.5, '#f59e0b');
+    grad.addColorStop(1, '#f43f5e');
+    ctx.strokeStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, Math.PI, Math.PI + (score / 100) * Math.PI, false);
+    ctx.stroke();
+
+    const angle = Math.PI + (score / 100) * Math.PI;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * (radius - 12), cy + Math.sin(angle) * (radius - 12));
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 16px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Score: ${score}/100`, cx, cy + 28);
+
+    // Right factor attribution horizontal bars
+    const rx = w * 0.54;
+    ctx.textAlign = 'left';
+    ctx.font = '12px Outfit, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('Heuristic Factor Attribution (Points)', rx, 32);
+
+    const factors = [
+      ['CVF %', fb.cvfPoints, 38, '#06b6d4'],
+      ['NT-proBNP', fb.bnpPoints, 24, '#8b5cf6'],
+      ['LVEF %', fb.lvefPoints, 24, '#ec4899'],
+      ['Clinical Hx', fb.clinicalPoints, 22, '#f59e0b']
+    ];
+    factors.forEach(([label, pts, maxPts, color], idx) => {
+      const y = 58 + idx * 42;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '11px Inter, sans-serif';
+      ctx.fillText(`${label}: ${pts} pts`, rx, y);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(rx, y + 7, w - rx - 24, 10);
+      ctx.fillStyle = color;
+      ctx.fillRect(rx, y + 7, Math.min(1, pts / maxPts) * (w - rx - 24), 10);
+    });
+  }
+
+  // ==========================================
+  // 9. AI VISION SCANNER (FIXED UPLOAD + REAL API)
+  // ==========================================
+  const visionPresets = {
+    ulcer: {
+      bbox: { x: 0.38, y: 0.4, w: 0.24, h: 0.35 },
+      draw: (ctx, w, h) => {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2 - 20, 70, 0, Math.PI, true);
+        ctx.lineTo(w / 2 - 70, h / 2 + 80);
+        ctx.arc(w / 2 - 20, h / 2 + 80, 50, Math.PI, 0, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(244,63,94,0.45)';
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(w / 2 - 20, h / 2 + 20, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    },
+    infection: {
+      bbox: { x: 0.36, y: 0.2, w: 0.28, h: 0.6 },
+      draw: (ctx, w, h) => {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(w / 2 - 110, h / 2 - 90, 220, 180);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h / 2 - 60);
+        ctx.lineTo(w / 2, h / 2 + 60);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(245,158,11,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h / 2, 40, 70, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    rash: {
+      bbox: { x: 0.35, y: 0.18, w: 0.3, h: 0.65 },
+      draw: (ctx, w, h) => {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(w / 2 - 50, h / 2 - 110, 100, 220);
+        ctx.fillStyle = 'rgba(239,68,68,0.55)';
+        [
+          [w / 2 - 15, h / 2 - 50, 8],
+          [w / 2 + 15, h / 2 - 30, 12],
+          [w / 2 - 10, h / 2, 9],
+          [w / 2 + 8, h / 2 + 20, 10]
+        ].forEach(([cx, cy, r]) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    },
+    lesion: {
+      bbox: { x: 0.4, y: 0.35, w: 0.2, h: 0.3 },
+      draw: (ctx, w, h) => {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 90, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(w / 2 - 5, h / 2 - 5, 25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
   };
 
-  if (btnRunDiagnosis) {
-    btnRunDiagnosis.addEventListener('click', () => {
-      try {
-        const bodyArea = ($('img-body-area') || {}).value;
-        if (!bodyArea) { showToast('Please select the body area first', 'error'); return; }
-        if (!imgPreview || !imgPreview.src || imgPreview.src === window.location.href) {
-          showToast('Please upload an image first', 'error'); return;
+  $$('.preset-buttons button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $$('.preset-buttons button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.activePreset = btn.getAttribute('data-preset') || 'ulcer';
+      state.customImageObj = null;
+      state.customImageFile = null;
+      setText('drop-zone-label', 'Click or Drag & Drop Clinical Image');
+      setText('drop-zone-sub', 'Supports JPG, PNG, WEBP, GIF (auto-compressed, Max 10MB)');
+      drawVisionCanvas();
+    });
+  });
+
+  const dropZone = $('drop-zone');
+  const imageFileInput = $('image-file-input');
+
+  dropZone?.addEventListener('click', () => imageFileInput?.click());
+  dropZone?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      imageFileInput?.click();
+    }
+  });
+  dropZone?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+  dropZone?.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) handleCustomVisionImage(e.dataTransfer.files[0]);
+  });
+  imageFileInput?.addEventListener('change', (e) => {
+    if (e.target.files[0]) handleCustomVisionImage(e.target.files[0]);
+  });
+
+  async function handleCustomVisionImage(file) {
+    const compressed = await compressImageFile(file);
+    state.customImageFile = compressed;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const img = new Image();
+      img.onload = () => {
+        state.customImageObj = img;
+        drawVisionCanvas();
+        setText('drop-zone-label', `Image Ready: ${file.name}`);
+        setText('drop-zone-sub', `Size: ${(compressed.size / 1024).toFixed(1)} KB — click to replace`);
+        showToast('Clinical image loaded and optimized for upload.', 'info');
+      };
+      img.src = evt.target.result;
+    };
+    reader.readAsDataURL(compressed);
+  }
+
+  $('toggle-heatmap')?.addEventListener('change', drawVisionCanvas);
+  $('toggle-bbox')?.addEventListener('change', drawVisionCanvas);
+
+  function drawVisionCanvas() {
+    const canvas = $('canvas-image-scan');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (state.customImageObj) {
+      ctx.drawImage(state.customImageObj, 0, 0, w, h);
+    } else {
+      visionPresets[state.activePreset]?.draw(ctx, w, h);
+    }
+
+    if ($('toggle-heatmap')?.checked) {
+      const hGrad = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, 95);
+      hGrad.addColorStop(0, 'rgba(239,68,68,0.35)');
+      hGrad.addColorStop(0.5, 'rgba(245,158,11,0.2)');
+      hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    if ($('toggle-bbox')?.checked && !state.customImageObj) {
+      const bbox = visionPresets[state.activePreset]?.bbox;
+      if (bbox) {
+        const bx = bbox.x * w;
+        const by = bbox.y * h;
+        const bbw = bbox.w * w;
+        const bbh = bbox.h * h;
+        ctx.strokeStyle = '#06b6d4';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(bx, by, bbw, bbh);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#06b6d4';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('SAMPLE_ROI', bx, by - 6);
+      }
+    }
+  }
+
+  $('btn-run-scan')?.addEventListener('click', async () => {
+    const btn = $('btn-run-scan');
+    const laser = $('laser-sweep');
+    const badge = $('scan-status-badge');
+
+    await withButtonLock(btn, 'Analyzing...', async () => {
+      laser?.classList.remove('hidden');
+      if (badge) {
+        badge.textContent = 'Analyzing...';
+        badge.className = 'badge badge-warning';
+      }
+
+      let res;
+      const contextNote = $('vision-context')?.value.trim() || '';
+      if (state.customImageFile) {
+        const fd = new FormData();
+        fd.append('image', state.customImageFile);
+        fd.append('preset', state.activePreset);
+        fd.append('clinicalContext', contextNote);
+        fd.append('autoSave', 'true');
+        res = await apiRequest('/ai/vision-scan', 'POST', fd, true);
+      } else {
+        res = await apiRequest('/ai/vision-scan', 'POST', {
+          preset: state.activePreset,
+          clinicalContext: contextNote,
+          autoSave: true
+        });
+      }
+
+      laser?.classList.add('hidden');
+      if (!res.ok || !res.data.data) {
+        if (badge) {
+          badge.textContent = 'Error';
+          badge.className = 'badge badge-danger';
         }
+        showToast(res.data.message || 'Vision scan failed.', 'error');
+        return;
+      }
 
-        btnRunDiagnosis.disabled = true;
-        if (scannerGrid) scannerGrid.classList.add('active');
-        showToast('Running computer vision segmentation model...', 'info');
+      const d = res.data.data;
+      state.lastVisionRecordId = res.data.record?.id || null;
+      setText('img-res-title', d.title);
+      setText('img-res-confidence', d.confidence);
+      const sevEl = $('img-res-severity');
+      if (sevEl) {
+        sevEl.textContent = d.severity;
+        sevEl.className = `badge ${d.severityClass || 'badge-cyan'}`;
+      }
+      setText('img-res-etiology', d.etiology);
+      setText('img-res-necrosis', d.necrosis);
+      setText('img-res-erythema', d.erythema);
+      setText('img-res-disclaimer', res.data.disclaimer || '');
 
-        setTimeout(() => {
-          try {
-            if (scannerGrid) scannerGrid.classList.remove('active');
-            btnRunDiagnosis.disabled = false;
+      const recsEl = $('img-res-recs');
+      if (recsEl) {
+        recsEl.innerHTML = (d.recommendations || []).map((r) => `<p>&bull; ${escapeHtml(r)}</p>`).join('');
+      }
 
-            addClass('image-placeholder', 'hidden');
-            remClass('image-result', 'hidden');
+      if (badge) {
+        badge.textContent =
+          res.data.source === 'gemini-vision'
+            ? 'Gemini AI Scan'
+            : res.data.source === 'image-metadata-only'
+              ? 'Image Validated'
+              : 'Sample Simulation';
+        badge.className = 'badge badge-emerald';
+      }
 
-            const resDiagnosed = $('res-img-diagnosed');
-            if (resDiagnosed) resDiagnosed.src = imgPreview.src;
+      $('btn-vision-pdf')?.classList.toggle('hidden', !state.lastVisionRecordId);
+      showToast('Vision scan logged to Medical Reports.', 'success');
+      await loadReports();
+    });
+  });
 
-            // Preset override or real pixel analysis
-            const presetKey = btnRunDiagnosis.getAttribute('data-active-preset');
-            const dx = (presetKey && mockImagePresets[presetKey]) ? mockImagePresets[presetKey] : runPixelAnalysis(imgPreview);
+  $('btn-vision-pdf')?.addEventListener('click', () => {
+    if (state.lastVisionRecordId) {
+      downloadPdfEndpoint(`/reports/${state.lastVisionRecordId}/pdf`, 'GRAVITY_Vision_Report.pdf');
+    }
+  });
 
-            const bbox = $('res-img-bbox');
-            if (bbox) {
-              bbox.style.top    = dx.bbox.top;
-              bbox.style.left   = dx.bbox.left;
-              bbox.style.width  = dx.bbox.width;
-              bbox.style.height = dx.bbox.height;
-            }
-            setText('res-img-bbox-lbl',   `${dx.title.split(' ')[0]}: ${dx.confidence}`);
-            setText('res-img-severity',    dx.severity);
-            setText('res-img-condition',   dx.title);
-            setText('res-img-confidence',  dx.confidence);
-            setText('res-img-etiology',    dx.etiology);
-            setText('res-img-necrosis',    dx.necrosis);
-            setText('res-img-erythema',    dx.erythema);
-            const sevEl = $('res-img-severity');
-            if (sevEl) sevEl.className = `badge ${dx.severityClass}`;
+  // ==========================================
+  // 10. AI HEALTHCARE CHATBOT
+  // ==========================================
+  async function loadChatHistory() {
+    const res = await apiRequest('/chat/history');
+    if (res.ok) {
+      state.chatHistory = res.data.data || [];
+      renderChatMessages();
+    }
+  }
 
-            const recsList = $('res-img-recs-list');
-            if (recsList) {
-              recsList.innerHTML = '';
-              (dx.recs || []).forEach(rec => {
-                const li = document.createElement('li'); li.innerText = rec; recsList.appendChild(li);
-              });
-            }
+  function renderChatMessages() {
+    const container = $('chat-messages');
+    const emergencyBanner = $('chat-emergency-banner');
+    if (!container) return;
 
-            state.imageRuns++;
-            addHistoryItem('image-diagnosis', 'AI Image Diagnosis',
-              `Region: ${bodyArea.toUpperCase()} | Image Analyzed`,
-              `Condition: ${dx.title} (${dx.confidence} Confidence)`);
-            showToast('Image diagnosis completed', 'success');
-          } catch (err) { console.error('Diagnosis render error:', err); showToast('Diagnosis failed internally.', 'error'); btnRunDiagnosis.disabled=false; if(scannerGrid)scannerGrid.classList.remove('active'); }
-        }, 2500);
-      } catch (err) { console.error('Run diagnosis error:', err); showToast('Diagnosis failed.', 'error'); btnRunDiagnosis.disabled=false; }
+    const latestEmergency = [...state.chatHistory].reverse().find((m) => m.triageLevel === 'emergency');
+    if (emergencyBanner) {
+      if (latestEmergency) {
+        emergencyBanner.textContent =
+          'URGENT GUIDANCE TRIGGERED: Potentially serious symptoms were detected in your chat. Seek immediate emergency medical care or call emergency services.';
+        emergencyBanner.classList.remove('hidden');
+      } else {
+        emergencyBanner.classList.add('hidden');
+      }
+    }
+
+    if (!state.chatHistory.length) {
+      container.innerHTML = `
+        <div class="chat-bubble assistant">
+          Hello! I am your GRAVITY AI Health Assistant. Ask me to explain medical terminology (CVF, NT-proBNP, LVEF, WVTR, HbA1c), review your saved wound/cardiac/lab reports, or share general wellness tips.
+          <span class="chat-meta">Educational Support • Not a Medical Diagnosis</span>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = state.chatHistory
+      .map((m) => {
+        const cls = `chat-bubble ${m.role === 'user' ? 'user' : 'assistant'} ${m.triageLevel === 'emergency' ? 'emergency' : ''}`;
+        const timeStr = m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        const srcTag = m.role === 'assistant' ? `${m.source} • ` : '';
+        return `
+          <div class="${cls}">
+            <div>${formatSafeChatHtml(m.content)}</div>
+            <span class="chat-meta">${escapeHtml(srcTag)}${escapeHtml(timeStr)}</span>
+          </div>`;
+      })
+      .join('');
+
+    container.scrollTop = container.scrollHeight;
+  }
+
+  async function sendChatMessage(text) {
+    const input = $('chat-input');
+    const btn = $('btn-chat-send');
+    const clean = String(text || '').trim();
+    if (!clean) return;
+
+    await withButtonLock(btn, 'Sending...', async () => {
+      const res = await apiRequest('/chat/message', 'POST', { message: clean });
+      if (res.ok && res.data.data) {
+        state.chatHistory.push(res.data.data.userMessage, res.data.data.assistantMessage);
+        if (input) input.value = '';
+        renderChatMessages();
+      } else {
+        showToast(res.data.message || 'Failed to send message.', 'error');
+      }
     });
   }
 
-  // ========================================
-  // 14. DOCTOR CONSULTANCY MODULE
-  // ========================================
-  const renderDoctors = (filter = 'all') => {
-    try {
-      const container = $('doctors-list-container');
-      if (!container) return;
-      const docs = filter === 'all' ? doctorsData : doctorsData.filter(d => d.specialty === filter);
-      if (!docs.length) { container.innerHTML = '<div class="timeline-empty-message">No specialists found.</div>'; return; }
+  $('chat-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await sendChatMessage($('chat-input')?.value);
+  });
 
-      container.innerHTML = '';
-      docs.forEach(doc => {
-        const card = document.createElement('div');
-        card.className = 'doctor-card glass-panel';
-        card.setAttribute('data-specialty', doc.specialty);
-        const initial = doc.name.replace('Dr. ', '').charAt(0);
-        card.innerHTML = `
-          <div class="card-glow-border"></div>
-          <div class="doc-avatar-img">${doc.avatar || initial}</div>
-          <h3 class="doc-name">${doc.name}</h3>
-          <span class="doc-spec">${doc.specialty}</span>
-          <div class="doc-meta-row">
-            <div class="doc-meta-item"><svg class="btn-icon star-color"><use href="#icon-star"></use></svg><span>${doc.rating} (${doc.reviews})</span></div>
-            <div class="doc-meta-item"><svg class="btn-icon"><use href="#icon-location"></use></svg><span>${doc.location}</span></div>
-            <div class="doc-meta-item"><span>Exp: ${doc.experience}</span></div>
-          </div>
-          <div class="doc-pricing-row">
-            <span class="fee-title">Consultation Fee</span>
-            <span class="fee-val">${doc.fee}</span>
-          </div>
-          <button class="btn btn-outline btn-block btn-sm btn-book" data-doc-id="${doc.id}">Book Consultation</button>`;
-        container.appendChild(card);
-      });
-
-      $$('.btn-book').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const id = parseInt(btn.getAttribute('data-doc-id'));
-          openBookingModal(id);
-        });
-      });
-    } catch (e) { console.warn('renderDoctors error:', e); }
-  };
-
-  $$('.btn-filter').forEach(btn => {
+  $$('.chat-quick-prompt').forEach((btn) => {
     btn.addEventListener('click', () => {
-      $$('.btn-filter').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      renderDoctors(btn.getAttribute('data-specialty') || 'all');
+      const prompt = btn.getAttribute('data-prompt');
+      if (prompt) sendChatMessage(prompt);
     });
   });
 
-  const openBookingModal = (docId) => {
-    try {
-      const doc = doctorsData.find(d => d.id === docId);
-      if (!doc) return;
-      state.activeDoctor = doc;
-      setText('modal-doc-name',    doc.name);
-      setText('modal-doc-specialty', `${doc.specialty} slot booking`);
-      setText('modal-doc-details', `${doc.specialty} - ${doc.location} - ${doc.fee}`);
-      const today = new Date().toISOString().split('T')[0];
-      const bd = $('booking-date');
-      if (bd) { bd.setAttribute('min', today); bd.value = today; }
-      const modal = $('booking-modal');
-      if (modal) modal.classList.add('active');
-    } catch (e) { console.warn('openBookingModal error:', e); }
-  };
-
-  const closeModal = () => { const m = $('booking-modal'); if (m) m.classList.remove('active'); };
-  const btnCloseModal  = $('btn-close-modal');
-  if (btnCloseModal) btnCloseModal.addEventListener('click', closeModal);
-  const bookingModal = $('booking-modal');
-  if (bookingModal) bookingModal.addEventListener('click', e => { if (e.target === bookingModal) closeModal(); });
-
-  const bookingForm = $('booking-confirm-form');
-  if (bookingForm) bookingForm.addEventListener('submit', e => {
-    e.preventDefault();
-    try {
-      const doc  = state.activeDoctor;
-      if (!doc)  { showToast('No doctor selected.', 'error'); return; }
-      const date = ($('booking-date') || {}).value;
-      const slotInput = document.querySelector('input[name="booking-slot"]:checked');
-      if (!date)      { showToast('Please select a date.', 'error'); return; }
-      if (!slotInput) { showToast('Please select a time slot.', 'error'); return; }
-      const slot = slotInput.value;
-
-      state.appointments.push({ id:'A'+Date.now(), docName:doc.name, specialty:doc.specialty, location:doc.location, fee:doc.fee, date, time:slot });
-      lsSet('gravity_appointments', state.appointments);
-      closeModal();
-      addHistoryItem('doctors', 'Consultation Booked', `${doc.specialty} | ${doc.name}`, `Date: ${date} at ${slot.split(' ')[0]}`);
-      showToast(`Appointment confirmed with ${doc.name}!`, 'success');
-      switchView('profile');
-    } catch (err) { console.error('Booking form error:', err); showToast('Booking failed.', 'error'); }
+  $('btn-clear-chat')?.addEventListener('click', () => {
+    openConfirmModal({
+      title: 'Clear Conversation History',
+      message: 'This will permanently delete your saved assistant chat messages.',
+      proceedLabel: 'Clear Chat',
+      onConfirm: async () => {
+        const res = await apiRequest('/chat/history', 'DELETE');
+        if (res.ok) {
+          state.chatHistory = [];
+          renderChatMessages();
+          showToast('Chat history cleared.', 'info');
+        }
+      }
+    });
   });
 
-  // ========================================
-  // 15. PROFILE & HISTORY MODULE
-  // ========================================
-  const renderHistoryLog = () => {
-    try {
-      const container = $('history-log-items');
-      if (!container) return;
-      const query = (($('history-search') || {}).value || '').toLowerCase();
+  // ==========================================
+  // 11. MEDICAL REPORT ANALYZER & MANAGEMENT
+  // ==========================================
+  async function loadReports() {
+    const q = encodeURIComponent($('report-search')?.value.trim() || '');
+    const type = encodeURIComponent($('report-filter-module')?.value || 'all');
+    const from = encodeURIComponent($('report-date-from')?.value || '');
+    const to = encodeURIComponent($('report-date-to')?.value || '');
 
-      const matchH = item => item && (
-        (item.title  || '').toLowerCase().includes(query) ||
-        (item.desc   || '').toLowerCase().includes(query) ||
-        (item.result || '').toLowerCase().includes(query)
-      );
-      const matchA = appt => appt && (
-        (appt.docName   || '').toLowerCase().includes(query) ||
-        (appt.specialty || '').toLowerCase().includes(query)
-      );
+    const res = await apiRequest(`/reports?type=${type}&q=${q}&from=${from}&to=${to}`);
+    if (res.ok) {
+      state.reports = res.data.data || [];
+      updateNavBadges();
+      renderReportsTable();
+    }
+  }
 
-      const filtH = state.history.filter(matchH);
-      const filtA = state.appointments.filter(matchA);
+  ['report-search', 'report-filter-module', 'report-date-from', 'report-date-to'].forEach((id) => {
+    $(id)?.addEventListener(id === 'report-search' ? 'input' : 'change', loadReports);
+  });
 
-      if (!filtH.length && !filtA.length) {
-        container.innerHTML = '<div class="timeline-empty-message">No records match your search.</div>';
+  $('report-analyze-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('btn-analyze-report');
+    const title = $('report-title-input')?.value.trim() || '';
+    const text = $('report-text-input')?.value.trim() || '';
+    const file = $('report-file-input')?.files?.[0] || null;
+
+    if (!text && !file) {
+      showToast('Paste report text or select a report file to analyze.', 'error');
+      return;
+    }
+
+    await withButtonLock(btn, 'Analyzing...', async () => {
+      const fd = new FormData();
+      if (title) fd.append('title', title);
+      if (text) fd.append('text', text);
+      if (file) {
+        const finalFile = file.type.startsWith('image/') ? await compressImageFile(file) : file;
+        fd.append('file', finalFile);
+      }
+
+      const res = await apiRequest('/reports/analyze', 'POST', fd, true);
+      if (!res.ok || !res.data.data) {
+        showToast(res.data.message || 'Report analysis failed.', 'error');
         return;
       }
 
-      container.innerHTML = '';
-
-      filtA.forEach(appt => {
-        const card = document.createElement('div');
-        card.className = 'history-log-card doctors';
-        card.innerHTML = `
-          <div class="log-meta-left">
-            <div class="log-badge-icon">Doc</div>
-            <div class="log-details">
-              <span class="log-title">Appointment: ${appt.docName || ''}</span>
-              <span class="log-desc">${appt.specialty || ''} booked for ${appt.date || ''} (${(appt.time||'').split(' ')[0]})</span>
-            </div>
-          </div>
-          <div class="log-meta-right">
-            <span class="badge badge-success">Booked</span>
-            <span class="log-date">${appt.date || ''}</span>
+      const analysis = res.data.data;
+      const previewEl = $('report-analysis-preview');
+      if (previewEl) {
+        previewEl.classList.remove('hidden');
+        const markersHtml = (analysis.findings || [])
+          .map(
+            (f) => `
+          <div class="text-xs my-sm">
+            <strong>${escapeHtml(f.marker)}:</strong> ${escapeHtml(f.value)} ${escapeHtml(f.unit)}
+            <span class="badge ${f.status === 'Within Typical Range' ? 'badge-emerald' : 'badge-warning'}">${escapeHtml(f.status)}</span>
+            <div class="text-muted">${escapeHtml(f.explanation)} (Typical: ${escapeHtml(f.referenceRange)})</div>
+          </div>`
+          )
+          .join('');
+        previewEl.innerHTML = `
+          <div class="results-box glass-panel p-md">
+            <h4 class="text-sm mb-xs">${escapeHtml(analysis.title)}</h4>
+            <p class="text-xs text-muted mb-xs">${escapeHtml(analysis.summary)}</p>
+            ${markersHtml}
+            <p class="model-disclaimer mt-xs">${escapeHtml(analysis.disclaimer)}</p>
           </div>`;
-        container.appendChild(card);
-      });
-
-      filtH.forEach(item => {
-        const icons = { wound:'Wnd', cardiac:'Crd', 'image-diagnosis':'Img', doctors:'Doc' };
-        const card = document.createElement('div');
-        card.className = `history-log-card ${item.type || ''}`;
-        card.innerHTML = `
-          <div class="log-meta-left">
-            <div class="log-badge-icon">${icons[item.type] || 'Log'}</div>
-            <div class="log-details">
-              <span class="log-title">${item.title || ''}</span>
-              <span class="log-desc">${item.desc || ''} | <span class="cyan-text">${item.result || ''}</span></span>
-            </div>
-          </div>
-          <div class="log-meta-right">
-            <span class="badge badge-secondary">Calculated</span>
-            <span class="log-date">${item.date || ''}</span>
-          </div>`;
-        container.appendChild(card);
-      });
-    } catch (e) { console.warn('renderHistoryLog error:', e); }
-  };
-
-  const historySearch = $('history-search');
-  if (historySearch) historySearch.addEventListener('input', renderHistoryLog);
-
-  const btnClearHistory = $('btn-clear-history');
-  if (btnClearHistory) btnClearHistory.addEventListener('click', () => {
-    if (!confirm('Clear all history and appointments?')) return;
-    state.history = []; state.appointments = [];
-    state.woundRuns = 0; state.cardiacRuns = 0; state.imageRuns = 0;
-    lsDel('gravity_history'); lsDel('gravity_appointments');
-    renderHistoryLog();
-    showToast('All history cleared', 'info');
-  });
-
-  // ========================================
-  // 16. DASHBOARD DATA SYNC
-  // ========================================
-  const updateDashboardData = () => {
-    try {
-      setText('dash-wound-count',    state.woundRuns);
-      setText('dash-cardiac-count',  state.cardiacRuns);
-      setText('dash-image-count',    state.imageRuns);
-      setText('dash-booking-count',  state.appointments.length);
-      setText('stat-total-runs',     state.woundRuns + state.cardiacRuns + state.imageRuns);
-      setText('stat-active-consults',state.appointments.length);
-
-      const log = $('dashboard-activity-log');
-      if (!log) return;
-      const allItems = [
-        ...state.appointments.map(a => ({ type:'doctors', title:'Consultation Booked', desc:`With ${a.docName||''} (${a.specialty||''})`, date:a.date||'' })),
-        ...state.history
-      ];
-
-      if (!allItems.length) {
-        log.innerHTML = '<div class="timeline-empty-message">No recent analyses. Get started above!</div>';
-        return;
       }
 
-      log.innerHTML = '';
-      allItems.slice(0, 4).forEach(item => {
-        const icons = { wound:'Wnd', cardiac:'Crd', 'image-diagnosis':'Img', doctors:'Doc' };
-        const el = document.createElement('div');
-        el.className = `timeline-item ${item.type || ''}`;
-        el.innerHTML = `
-          <div class="timeline-marker">${icons[item.type] || 'Log'}</div>
-          <div class="timeline-content">
-            <div class="timeline-item-header">
-              <span class="timeline-title">${item.title || ''}</span>
-              <span class="timeline-time">${(item.date||'').split(' ')[1] || item.date || ''}</span>
-            </div>
-            <p class="timeline-desc">${item.desc || ''}</p>
-          </div>`;
-        log.appendChild(el);
+      $('report-analyze-form')?.reset();
+      showToast('Medical report analyzed and archived.', 'success');
+      await loadReports();
+    });
+  });
+
+  function renderReportsTable() {
+    const container = $('reports-table-container');
+    if (!container) return;
+
+    if (!state.reports.length) {
+      container.innerHTML =
+        '<p class="text-muted text-center py-md">No diagnostic or lab reports match your filter.</p>';
+      return;
+    }
+
+    container.innerHTML = `
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Module</th>
+            <th>Assessment &amp; Summary</th>
+            <th>Risk</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${state.reports
+            .map(
+              (r) => `
+            <tr>
+              <td class="text-xs text-muted">${escapeHtml(r.date)}</td>
+              <td><span class="badge badge-cyan">${escapeHtml(r.type)}</span></td>
+              <td>
+                <div><strong>${escapeHtml(r.title)}</strong></div>
+                <div class="text-xs text-muted">${escapeHtml(r.result || r.desc)}</div>
+              </td>
+              <td><span class="badge ${riskBadgeClass(r.riskLevel)}">${escapeHtml(r.riskLevel || 'Info')}</span></td>
+              <td>
+                <div class="flex-between gap-xs">
+                  <button type="button" class="btn btn-outline btn-xs btn-dl-report-pdf" data-id="${escapeHtml(r.id)}">PDF</button>
+                  <button type="button" class="btn btn-danger btn-xs btn-del-report" data-id="${escapeHtml(r.id)}">Delete</button>
+                </div>
+              </td>
+            </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`;
+
+    $$('.btn-dl-report-pdf').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        downloadPdfEndpoint(`/reports/${id}/pdf`, `GRAVITY_Report_${id}.pdf`);
       });
-    } catch (e) { console.warn('updateDashboardData error:', e); }
-  };
-  updateDashboardData();
+    });
 
-  // ========================================
-  // 17. GLOBAL ERROR BOUNDARY
-  // ========================================
-  window.addEventListener('error', (e) => {
-    console.error('Global error caught:', e.message, e.filename, e.lineno);
-    // Silently prevent any unhandled errors from crashing the app
-    e.preventDefault();
+    $$('.btn-del-report').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        openConfirmModal({
+          title: 'Delete Medical Report',
+          message: 'Are you sure you want to permanently remove this report from your records?',
+          proceedLabel: 'Delete Report',
+          onConfirm: async () => {
+            const res = await apiRequest(`/reports/${id}`, 'DELETE');
+            if (res.ok) {
+              showToast('Report deleted.', 'info');
+              await Promise.all([loadReports(), refreshDashboard()]);
+            } else {
+              showToast(res.data.message || 'Could not delete report.', 'error');
+            }
+          }
+        });
+      });
+    });
+  }
+
+  $('btn-download-summary-pdf')?.addEventListener('click', () => {
+    downloadPdfEndpoint('/reports/summary/pdf', 'GRAVITY_Patient_Health_Summary.pdf');
   });
 
-  window.addEventListener('unhandledrejection', (e) => {
-    console.warn('Unhandled promise rejection:', e.reason);
+  // ==========================================
+  // 12. DOCTOR CONSULTATION & CARE TEAM
+  // ==========================================
+  async function loadDoctors() {
+    const q = encodeURIComponent($('doctor-search')?.value.trim() || '');
+    const res = await apiRequest(`/doctors?q=${q}`);
+    if (res.ok) {
+      state.doctors = res.data.data || [];
+      renderDoctorsGrid();
+    }
+  }
+
+  $('doctor-search')?.addEventListener('input', loadDoctors);
+
+  $('add-doctor-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const payload = {
+      name: $('doc-name')?.value.trim(),
+      specialty: $('doc-specialty')?.value,
+      clinicOrHospital: $('doc-clinic')?.value.trim(),
+      city: $('doc-city')?.value.trim(),
+      consultationFee: $('doc-fee')?.value.trim(),
+      scheduleNote: $('doc-schedule-note')?.value.trim()
+    };
+
+    await withButtonLock(btn, 'Saving...', async () => {
+      const res = await apiRequest('/doctors', 'POST', payload);
+      if (res.ok) {
+        $('add-doctor-form')?.reset();
+        showToast(res.data.message || 'Clinician saved.', 'success');
+        await loadDoctors();
+      } else {
+        showToast(res.data.message || 'Could not add clinician.', 'error');
+      }
+    });
   });
 
+  function renderDoctorsGrid() {
+    const grid = $('doctors-grid');
+    if (!grid) return;
+
+    if (!state.doctors.length) {
+      grid.innerHTML = `
+        <div class="col-span-2 text-center py-md">
+          <p class="text-muted text-sm mb-sm">No clinicians configured in your care team yet. Add your real physician on the left or submit a direct consultation request.</p>
+          <button type="button" id="btn-empty-direct-consult" class="btn btn-outline btn-sm">Request Direct Consultation</button>
+        </div>`;
+      $('btn-empty-direct-consult')?.addEventListener('click', () => openBookingModal(null));
+      return;
+    }
+
+    grid.innerHTML = state.doctors
+      .map((d) => {
+        const initials = (d.name || 'DR')
+          .replace(/^Dr\.?\s+/i, '')
+          .split(/\s+/)
+          .map((n) => n[0])
+          .join('')
+          .substring(0, 2)
+          .toUpperCase();
+        return `
+        <div class="card glass-panel doctor-card">
+          <div class="flex-between mb-sm">
+            <div class="doctor-avatar-circle">${escapeHtml(initials)}</div>
+            <span class="badge ${d.isClinicVerified ? 'badge-emerald' : 'badge-cyan'}">${d.isClinicVerified ? 'Clinic Verified' : 'Saved Care Team'}</span>
+          </div>
+          <h4 class="mb-xs">${escapeHtml(d.name)}</h4>
+          <p class="text-xs text-cyan mb-xs">${escapeHtml(d.specialty)}${d.clinicOrHospital ? ` &bull; ${escapeHtml(d.clinicOrHospital)}` : ''}</p>
+          <p class="text-xs text-muted mb-sm">${escapeHtml(d.city || 'Location unspecified')}${d.consultationFee ? ` | Fee: ${escapeHtml(d.consultationFee)}` : ''}</p>
+          <p class="text-xs text-muted mb-sm">${escapeHtml(d.scheduleNote || '')}</p>
+          <div class="flex-between gap-xs mt-auto pt-sm" style="border-top:1px solid rgba(255,255,255,0.06)">
+            <button type="button" class="btn btn-primary btn-sm btn-book-doctor" data-id="${escapeHtml(d._id)}">Request Consult</button>
+            ${
+              d.isClinicVerified
+                ? ''
+                : `<button type="button" class="btn btn-outline btn-xs btn-del-doctor" data-id="${escapeHtml(d._id)}">Remove</button>`
+            }
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    $$('.btn-book-doctor').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const doc = state.doctors.find((item) => item._id === btn.getAttribute('data-id'));
+        openBookingModal(doc || null);
+      });
+    });
+
+    $$('.btn-del-doctor').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        openConfirmModal({
+          title: 'Remove Clinician',
+          message: 'Remove this clinician contact from your saved care team?',
+          proceedLabel: 'Remove',
+          onConfirm: async () => {
+            const res = await apiRequest(`/doctors/${id}`, 'DELETE');
+            if (res.ok) {
+              showToast('Clinician removed.', 'info');
+              await loadDoctors();
+            }
+          }
+        });
+      });
+    });
+  }
+
+  $('btn-direct-consult')?.addEventListener('click', () => openBookingModal(null));
+
+  function openBookingModal(doctor) {
+    state.selectedDoctor = doctor;
+    const infoEl = $('modal-doctor-info');
+    const directFields = $('direct-doctor-fields');
+    if (doctor) {
+      directFields?.classList.add('hidden');
+      if (infoEl) {
+        infoEl.classList.remove('hidden');
+        infoEl.innerHTML = `
+          <div>
+            <h4>${escapeHtml(doctor.name)}</h4>
+            <p class="text-xs text-cyan">${escapeHtml(doctor.specialty)}${doctor.clinicOrHospital ? ` &bull; ${escapeHtml(doctor.clinicOrHospital)}` : ''}</p>
+          </div>`;
+      }
+    } else {
+      infoEl?.classList.add('hidden');
+      directFields?.classList.remove('hidden');
+    }
+
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().substring(0, 10);
+    if ($('appt-date') && !$('appt-date').value) $('appt-date').value = tomorrow;
+
+    // Populate consent log checkboxes from user's real reports
+    const logsList = $('appt-share-logs-list');
+    if (logsList) {
+      if (!state.reports.length) {
+        logsList.innerHTML = '<p class="text-xs text-muted">No saved diagnostic reports available to attach.</p>';
+      } else {
+        logsList.innerHTML = state.reports
+          .slice(0, 10)
+          .map(
+            (r) => `
+          <label class="checkbox-label text-xs">
+            <input type="checkbox" class="appt-log-checkbox" value="${escapeHtml(r.id)}">
+            <span>${escapeHtml(r.date.slice(0, 10))} &bull; ${escapeHtml(r.title)} (${escapeHtml(r.riskLevel)})</span>
+          </label>`
+          )
+          .join('');
+      }
+    }
+
+    $('booking-modal')?.classList.add('active');
+  }
+
+  $('appt-consent-share')?.addEventListener('change', (e) => {
+    $('appt-share-logs-list')?.classList.toggle('hidden', !e.target.checked);
+  });
+
+  $('btn-close-modal')?.addEventListener('click', () => $('booking-modal')?.classList.remove('active'));
+
+  $('booking-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const consent = Boolean($('appt-consent-share')?.checked);
+    const sharedLogIds = consent
+      ? $$('.appt-log-checkbox:checked').map((cb) => cb.value)
+      : [];
+
+    const payload = {
+      doctorId: state.selectedDoctor?._id || null,
+      doctorName: state.selectedDoctor?.name || $('appt-doctor-name')?.value.trim(),
+      specialty: state.selectedDoctor?.specialty || $('appt-doctor-specialty')?.value.trim() || 'General Medicine',
+      date: $('appt-date')?.value,
+      time: $('appt-time')?.value,
+      consultationType: $('appt-mode')?.value || 'Teleconsultation',
+      reason: $('appt-reason')?.value.trim(),
+      shareMedicalHistory: consent,
+      sharedLogIds,
+      consultationNotes: $('appt-notes')?.value.trim() || ''
+    };
+
+    if (!payload.doctorName) {
+      showToast('Please enter a clinician name.', 'error');
+      return;
+    }
+
+    await withButtonLock(btn, 'Submitting...', async () => {
+      const res = await apiRequest('/appointments', 'POST', payload);
+      if (res.ok) {
+        $('booking-modal')?.classList.remove('active');
+        $('booking-form')?.reset();
+        $('appt-share-logs-list')?.classList.add('hidden');
+        showToast(res.data.message || 'Consultation request submitted.', 'success');
+        await loadAppointments();
+        switchView('appointments');
+      } else {
+        showToast(res.data.message || 'Failed to submit consultation.', 'error');
+      }
+    });
+  });
+
+  // ==========================================
+  // 13. MY CONSULTATIONS VIEW
+  // ==========================================
+  async function loadAppointments() {
+    const res = await apiRequest('/appointments');
+    if (res.ok) {
+      state.appointments = res.data.data || [];
+      updateNavBadges();
+      renderAppointmentsView();
+    }
+  }
+
+  function renderAppointmentsView() {
+    const container = $('appointments-list-container');
+    if (!container) return;
+
+    if (!state.appointments.length) {
+      container.innerHTML =
+        '<p class="text-muted text-center py-md">No consultation requests booked yet.</p>';
+      return;
+    }
+
+    container.innerHTML = state.appointments
+      .map((a) => {
+        const sharedCount = Array.isArray(a.sharedLogIds) ? a.sharedLogIds.length : 0;
+        const statusCls =
+          a.status === 'Confirmed'
+            ? 'badge-emerald'
+            : a.status === 'Completed'
+              ? 'badge-cyan'
+              : a.status === 'Cancelled'
+                ? 'badge-danger'
+                : 'badge-warning';
+        return `
+        <div class="appointment-row">
+          <div style="flex:1">
+            <h4>${escapeHtml(a.doctorName)} <span class="badge ${statusCls}">${escapeHtml(a.status)}</span></h4>
+            <p class="text-xs text-cyan">${escapeHtml(a.specialty)} &bull; ${escapeHtml(a.consultationType || 'Teleconsultation')}</p>
+            <p class="text-xs text-muted mt-xs">${escapeHtml(a.date)} at ${escapeHtml(a.time)} &bull; Reason: ${escapeHtml(a.reason)}</p>
+            <p class="text-xs text-muted mt-xs">History Shared (Consent): ${a.shareMedicalHistory ? `Yes (${sharedCount} report(s))` : 'No'}</p>
+            ${a.consultationNotes ? `<p class="text-xs mt-xs">Notes: ${escapeHtml(a.consultationNotes)}</p>` : ''}
+          </div>
+          <div class="flex-between gap-xs">
+            <button type="button" class="btn btn-outline btn-xs btn-note-appt" data-id="${escapeHtml(a._id)}">Add Note</button>
+            <button type="button" class="btn btn-danger btn-xs btn-cancel-appt" data-id="${escapeHtml(a._id)}">Cancel</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    $$('.btn-note-appt').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const appt = state.appointments.find((x) => x._id === id);
+        const note = window.prompt('Update consultation notes:', appt?.consultationNotes || '');
+        if (note === null) return;
+        const res = await apiRequest(`/appointments/${id}`, 'PATCH', { consultationNotes: note });
+        if (res.ok) {
+          showToast('Consultation notes saved.', 'success');
+          await loadAppointments();
+        }
+      });
+    });
+
+    $$('.btn-cancel-appt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        openConfirmModal({
+          title: 'Cancel Consultation',
+          message: 'Remove this consultation request from your schedule?',
+          proceedLabel: 'Cancel Request',
+          onConfirm: async () => {
+            const res = await apiRequest(`/appointments/${id}`, 'DELETE');
+            if (res.ok) {
+              showToast('Consultation cancelled.', 'info');
+              await loadAppointments();
+            }
+          }
+        });
+      });
+    });
+  }
+
+  // ==========================================
+  // 14. HEALTH REMINDERS VIEW
+  // ==========================================
+  if ($('rem-due') && !$('rem-due').value) {
+    $('rem-due').value = formatDateTimeLocal(new Date(Date.now() + 3600000));
+  }
+
+  async function loadReminders() {
+    const status = encodeURIComponent($('rem-filter-status')?.value || 'all');
+    const category = encodeURIComponent($('rem-filter-category')?.value || 'all');
+    const res = await apiRequest(`/reminders?status=${status}&category=${category}`);
+    if (res.ok) {
+      state.reminders = res.data.data || [];
+      updateNavBadges();
+      renderRemindersList();
+    }
+  }
+
+  $('rem-filter-status')?.addEventListener('change', loadReminders);
+  $('rem-filter-category')?.addEventListener('change', loadReminders);
+
+  $('reminder-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const payload = {
+      category: $('rem-category')?.value,
+      title: $('rem-title')?.value.trim(),
+      dueAt: $('rem-due')?.value,
+      priority: $('rem-priority')?.value,
+      recurrence: $('rem-recurrence')?.value,
+      notes: $('rem-notes')?.value.trim()
+    };
+
+    await withButtonLock(btn, 'Adding...', async () => {
+      const res = await apiRequest('/reminders', 'POST', payload);
+      if (res.ok) {
+        $('reminder-form')?.reset();
+        $('rem-due').value = formatDateTimeLocal(new Date(Date.now() + 3600000));
+        showToast('Health reminder scheduled.', 'success');
+        await Promise.all([loadReminders(), refreshDashboard()]);
+      } else {
+        showToast(res.data.message || 'Could not create reminder.', 'error');
+      }
+    });
+  });
+
+  function renderRemindersList() {
+    const container = $('reminders-list-container');
+    if (!container) return;
+    if (!state.reminders.length) {
+      container.innerHTML =
+        '<p class="text-muted text-center py-md">No health reminders match your filter.</p>';
+      return;
+    }
+
+    container.innerHTML = state.reminders
+      .map((r) => {
+        const dueStr = new Date(r.dueAt).toLocaleString();
+        const isDone = r.status === 'completed';
+        return `
+        <div class="reminder-row ${isDone ? 'completed' : ''}">
+          <div>
+            <h4>${escapeHtml(r.title)} <span class="badge badge-purple">${escapeHtml(r.category)}</span></h4>
+            <p class="text-xs text-muted">Due: ${escapeHtml(dueStr)} &bull; Priority: ${escapeHtml(r.priority)} &bull; ${escapeHtml(r.recurrence)}</p>
+            ${r.notes ? `<p class="text-xs text-cyan mt-xs">${escapeHtml(r.notes)}</p>` : ''}
+          </div>
+          <div class="flex-between gap-xs">
+            ${
+              isDone
+                ? `<span class="badge badge-emerald">Completed</span>`
+                : `<button type="button" class="btn btn-emerald btn-xs btn-rem-done" data-id="${escapeHtml(r._id)}">Complete</button>
+                   <button type="button" class="btn btn-outline btn-xs btn-rem-snooze" data-id="${escapeHtml(r._id)}">+1h</button>`
+            }
+            <button type="button" class="btn btn-danger btn-xs btn-rem-del" data-id="${escapeHtml(r._id)}">Delete</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    $$('.btn-rem-done').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await apiRequest(`/reminders/${btn.getAttribute('data-id')}`, 'PATCH', {
+          status: 'completed'
+        });
+        if (res.ok) {
+          showToast('Reminder completed.', 'success');
+          await Promise.all([loadReminders(), refreshDashboard()]);
+        }
+      });
+    });
+
+    $$('.btn-rem-snooze').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const res = await apiRequest(`/reminders/${btn.getAttribute('data-id')}`, 'PATCH', {
+          status: 'snoozed',
+          snoozeMinutes: 60
+        });
+        if (res.ok) {
+          showToast('Snoozed reminder by 1 hour.', 'info');
+          await loadReminders();
+        }
+      });
+    });
+
+    $$('.btn-rem-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        openConfirmModal({
+          title: 'Delete Reminder',
+          message: 'Delete this health reminder?',
+          proceedLabel: 'Delete',
+          onConfirm: async () => {
+            const res = await apiRequest(`/reminders/${id}`, 'DELETE');
+            if (res.ok) {
+              showToast('Reminder deleted.', 'info');
+              await Promise.all([loadReminders(), refreshDashboard()]);
+            }
+          }
+        });
+      });
+    });
+  }
+
+  // ==========================================
+  // 15. PROFILE, SECURITY & EXPORTS
+  // ==========================================
+  $('profile-edit-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const payload = {
+      name: $('prof-input-name')?.value.trim(),
+      phone: $('prof-input-phone')?.value.trim(),
+      age: $('prof-input-age')?.value,
+      biologicalSex: $('prof-input-sex')?.value,
+      bloodGroup: $('prof-input-blood')?.value,
+      allergies: $('prof-input-allergies')?.value.trim(),
+      emergencyContact: $('prof-input-emergency')?.value.trim(),
+      chronicConditions: $('prof-input-conditions')?.value.trim(),
+      bio: $('prof-input-bio')?.value.trim()
+    };
+
+    await withButtonLock(btn, 'Saving...', async () => {
+      const res = await apiRequest('/profile', 'PUT', payload);
+      if (res.ok && res.data.user) {
+        state.user = res.data.user;
+        updateUserUI();
+        showToast('Clinical profile updated.', 'success');
+      } else {
+        showToast(res.data.message || 'Profile update failed.', 'error');
+      }
+    });
+  });
+
+  $('password-change-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    const currentPassword = $('pwd-current')?.value || '';
+    const newPassword = $('pwd-new')?.value || '';
+    if (newPassword.length < 8) {
+      showToast('New password must be at least 8 characters.', 'error');
+      return;
+    }
+
+    await withButtonLock(btn, 'Updating...', async () => {
+      const res = await apiRequest('/auth/change-password', 'POST', {
+        currentPassword,
+        newPassword
+      });
+      if (res.ok && res.data.token) {
+        setToken(res.data.token);
+        $('password-change-form')?.reset();
+        showToast('Password updated & older sessions revoked.', 'success');
+      } else {
+        showToast(res.data.message || 'Failed to change password.', 'error');
+      }
+    });
+  });
+
+  $('btn-export-pdf-profile')?.addEventListener('click', () => {
+    downloadPdfEndpoint('/reports/summary/pdf', 'GRAVITY_Patient_Health_Summary.pdf');
+  });
+
+  $('btn-export-records')?.addEventListener('click', () => {
+    const exportData = {
+      patient: state.user,
+      reports: state.reports,
+      appointments: state.appointments,
+      reminders: state.reminders,
+      exportedAt: new Date().toISOString()
+    };
+    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
+    const a = document.createElement('a');
+    a.setAttribute('href', dataStr);
+    a.setAttribute(
+      'download',
+      `GRAVITY_HealthSummary_${(state.user?.name || 'Patient').replace(/\s+/g, '_')}.json`
+    );
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('JSON Health Summary exported.', 'success');
+  });
+
+  // ==========================================
+  // 16. INITIALIZATION
+  // ==========================================
+  (async function startup() {
+    await checkBackendHealth();
+    if (getToken()) {
+      const res = await apiRequest('/auth/me');
+      if (res.ok && res.data.user) {
+        state.user = res.data.user;
+        updateUserUI();
+        await bootstrapSession();
+        return;
+      }
+      clearToken();
+    }
+    $('auth-view')?.classList.add('active');
+  })();
 })();
-
-

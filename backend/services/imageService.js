@@ -2,9 +2,9 @@
    Service: Medical Vision Image Analysis & Honest Fallback Handling
    ========================================================================== */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const config = require('../config/env');
 const { validateAndInspectImageBuffer } = require('../middleware/upload');
+const { generateGeminiText } = require('./geminiClient');
 
 const PRESET_SIMULATIONS = {
   ulcer: {
@@ -68,7 +68,13 @@ function parseGeminiJson(text) {
     .replace(/```json\s*/gi, '')
     .replace(/```\s*/g, '')
     .trim();
-  return JSON.parse(cleaned);
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  const jsonSlice =
+    firstBrace >= 0 && lastBrace > firstBrace
+      ? cleaned.slice(firstBrace, lastBrace + 1)
+      : cleaned;
+  return JSON.parse(jsonSlice);
 }
 
 /**
@@ -85,9 +91,6 @@ async function analyzeMedicalImage({ imageBuffer, originalName, preset = 'ulcer'
   // Case 1: Gemini API key is configured and an image was provided
   if (config.hasGeminiKey() && imageBuffer && imageMeta) {
     try {
-      const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
-      const model = genAI.getGenerativeModel({ model: config.GEMINI_MODEL });
-
       const prompt = [
         'You are a careful medical image triage assistant.',
         'Analyze this uploaded clinical/wound/skin image for educational support ONLY (never claim a definitive diagnosis).',
@@ -108,7 +111,7 @@ async function analyzeMedicalImage({ imageBuffer, originalName, preset = 'ulcer'
         .filter(Boolean)
         .join('\n');
 
-      const result = await model.generateContent([
+      const aiResult = await generateGeminiText([
         prompt,
         {
           inlineData: {
@@ -118,9 +121,10 @@ async function analyzeMedicalImage({ imageBuffer, originalName, preset = 'ulcer'
         }
       ]);
 
-      const parsed = parseGeminiJson(result.response.text());
+      const parsed = parseGeminiJson(aiResult.text);
       return {
         source: 'gemini-vision',
+        model: aiResult.model,
         isTrainedClinicalModel: false,
         imageMeta,
         data: {

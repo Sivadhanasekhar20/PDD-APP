@@ -2,8 +2,8 @@
    Service: AI Health Assistant Chatbot & Red-Flag Emergency Triage
    ========================================================================== */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const config = require('../config/env');
+const { generateGeminiText } = require('./geminiClient');
 
 const EMERGENCY_PATTERNS = [
   /chest\s*pain/i,
@@ -196,9 +196,6 @@ async function generateAssistantReply({ message, user, recentLogs = [], reminder
 
   if (config.hasGeminiKey()) {
     try {
-      const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
-      const model = genAI.getGenerativeModel({ model: config.GEMINI_MODEL });
-
       const recentContext = summarizeRecentLogs(recentLogs);
       const recentChat = history
         .slice(-6)
@@ -221,8 +218,8 @@ async function generateAssistantReply({ message, user, recentLogs = [], reminder
         .filter(Boolean)
         .join('\n');
 
-      const result = await model.generateContent(prompt);
-      let text = result.response.text().trim();
+      const aiResult = await generateGeminiText(prompt);
+      let text = aiResult.text;
       if (triageLevel === 'caution') {
         text = `CAUTION — Clinical Review Recommended:\n${text}`;
       }
@@ -231,6 +228,7 @@ async function generateAssistantReply({ message, user, recentLogs = [], reminder
         content: text,
         triageLevel,
         source: 'gemini',
+        model: aiResult.model,
         referencedLogIds: recentLogs.slice(0, 3).map((l) => l._id)
       };
     } catch (err) {

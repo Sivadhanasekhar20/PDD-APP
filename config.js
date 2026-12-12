@@ -14,9 +14,8 @@
     return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
   }
 
-  // Optional production backend URL for GitHub Pages deployments.
-  // Replace empty string with your deployed Express backend URL (e.g., 'https://gravity-api.onrender.com/api').
-  const DEPLOYED_BACKEND_URL = '';
+  // Production backend URL for GitHub Pages deployments.
+  const DEPLOYED_BACKEND_URL = 'https://gravity-ai-healthcare-api.onrender.com/api';
 
   const params = new URLSearchParams(global.location.search || '');
   const queryApi = sanitizeApiUrl(params.get('apiBase'));
@@ -44,13 +43,13 @@
     resolvedApiBase = explicitGlobal;
   } else if (savedApi) {
     resolvedApiBase = savedApi;
-  } else if (DEPLOYED_BACKEND_URL) {
-    resolvedApiBase = sanitizeApiUrl(DEPLOYED_BACKEND_URL);
   } else if (isLocalhost) {
     resolvedApiBase =
       global.location.port === '5000' || !global.location.port
         ? `${origin}/api`
         : 'http://localhost:5000/api';
+  } else if (DEPLOYED_BACKEND_URL) {
+    resolvedApiBase = sanitizeApiUrl(DEPLOYED_BACKEND_URL);
   } else if (!isGitHubPages && origin.startsWith('http')) {
     resolvedApiBase = `${origin}/api`;
   }
@@ -65,7 +64,9 @@
         try {
           global.localStorage.removeItem(STORAGE_KEY);
         } catch {}
-        resolvedApiBase = isLocalhost ? 'http://localhost:5000/api' : '';
+        resolvedApiBase = isLocalhost
+          ? 'http://localhost:5000/api'
+          : sanitizeApiUrl(DEPLOYED_BACKEND_URL);
         return resolvedApiBase;
       }
       resolvedApiBase = normalized;

@@ -2,8 +2,8 @@
    Service: Medical Report Analyzer & Biomarker Reference Parser
    ========================================================================== */
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const config = require('../config/env');
+const { generateGeminiText } = require('./geminiClient');
 
 const LAB_MARKERS = [
   {
@@ -190,8 +190,6 @@ async function analyzeMedicalReport({ text = '', fileBuffer = null, fileName = '
 
   if (config.hasGeminiKey() && (extractedText.length > 0 || (fileBuffer && mimeType.startsWith('image/')))) {
     try {
-      const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
-      const model = genAI.getGenerativeModel({ model: config.GEMINI_MODEL });
       const parts = [
         'Explain the following medical report values in clear, patient-friendly language. Do NOT provide a definitive diagnosis; remind the patient to review results with their clinician. Highlight any abnormal values briefly.\n\n' +
           (extractedText ? `Report Text:\n${extractedText.slice(0, 6000)}` : 'See attached report image.')
@@ -204,8 +202,8 @@ async function analyzeMedicalReport({ text = '', fileBuffer = null, fileName = '
           }
         });
       }
-      const res = await model.generateContent(parts);
-      aiNarrative = res.response.text().trim();
+      const aiResult = await generateGeminiText(parts);
+      aiNarrative = aiResult.text;
       source = 'gemini-and-lab-parser';
     } catch (err) {
       console.error('[Report Analyzer Gemini Error]', err.message);
