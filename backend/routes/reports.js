@@ -81,18 +81,21 @@ router.post('/analyze', protect, reportUpload.single('file'), async (req, res, n
       mimeType
     });
 
+    const safeClamp = (val, max) => String(val || '').trim().slice(0, max);
+    const resultText =
+      analysis.extractedMarkerCount > 0
+        ? `${analysis.extractedMarkerCount} markers (${analysis.flaggedCount} outside typical range)`
+        : 'Archived report summary';
+
     const log = await DiagnosticLog.create({
       userId: req.user._id,
       type: 'lab-report',
-      title: customTitle || analysis.title,
-      desc: `${analysis.extractedMarkerCount} marker(s) parsed | ${analysis.flaggedCount} flagged`,
-      result:
-        analysis.extractedMarkerCount > 0
-          ? `${analysis.extractedMarkerCount} markers (${analysis.flaggedCount} outside typical range)`
-          : 'Archived report summary',
+      title: safeClamp(customTitle || analysis.title, 180),
+      desc: safeClamp(`${analysis.extractedMarkerCount} marker(s) parsed | ${analysis.flaggedCount} flagged`, 1000),
+      result: safeClamp(resultText, 1000),
       riskLevel: analysis.riskLevel,
       numericScore: analysis.extractedMarkerCount,
-      summary: analysis.summary,
+      summary: safeClamp(analysis.summary, 11800),
       recommendations: analysis.recommendations,
       modelInfo: {
         engine: analysis.source,

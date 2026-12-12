@@ -25,7 +25,7 @@ const chatMessageSchema = new mongoose.Schema(
     content: {
       type: String,
       required: true,
-      maxlength: 6000
+      maxlength: 12000
     },
     triageLevel: {
       type: String,

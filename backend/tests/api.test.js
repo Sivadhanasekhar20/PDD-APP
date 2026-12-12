@@ -239,6 +239,16 @@ describe('GRAVITY AI Healthcare End-to-End API Suite', () => {
       .set('Authorization', `Bearer ${tokenA}`);
     assert.equal(summaryPdf.status, 200);
     assert.equal(summaryPdf.body.slice(0, 5).toString('ascii'), '%PDF-');
+
+    const DiagnosticLog = require('../models/DiagnosticLog');
+    const longLog = await DiagnosticLog.create({
+      userId: (await DiagnosticLog.findById(labReportId)).userId,
+      type: 'lab-report',
+      title: 'Long Gemini Narrative Test',
+      summary: 'A'.repeat(3500)
+    });
+    assert.equal(longLog.summary.length, 3500);
+    await DiagnosticLog.deleteOne({ _id: longLog._id });
   });
 
   it('enforces strict user record isolation (Patient B cannot access Patient A records)', async () => {

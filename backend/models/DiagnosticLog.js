@@ -32,7 +32,7 @@ const diagnosticLogSchema = new mongoose.Schema(
     result: {
       type: String,
       trim: true,
-      maxlength: 500,
+      maxlength: 1000,
       default: ''
     },
     riskLevel: {
@@ -47,7 +47,7 @@ const diagnosticLogSchema = new mongoose.Schema(
     summary: {
       type: String,
       trim: true,
-      maxlength: 2000,
+      maxlength: 12000,
       default: ''
     },
     recommendations: {

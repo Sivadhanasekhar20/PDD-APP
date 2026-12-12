@@ -191,7 +191,7 @@ async function analyzeMedicalReport({ text = '', fileBuffer = null, fileName = '
   if (config.hasGeminiKey() && (extractedText.length > 0 || (fileBuffer && mimeType.startsWith('image/')))) {
     try {
       const parts = [
-        'Explain the following medical report values in clear, patient-friendly language. Do NOT provide a definitive diagnosis; remind the patient to review results with their clinician. Highlight any abnormal values briefly.\n\n' +
+        'Explain the following medical report values in clear, concise, patient-friendly language (under 350 words). Do NOT provide a definitive diagnosis; remind the patient to review results with their clinician. Highlight any abnormal values briefly.\n\n' +
           (extractedText ? `Report Text:\n${extractedText.slice(0, 6000)}` : 'See attached report image.')
       ];
       if (fileBuffer && mimeType.startsWith('image/')) {

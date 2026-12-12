@@ -34,16 +34,17 @@ router.post('/vision-scan', protect, imageUpload.single('image'), async (req, re
     let savedRecord = null;
     if (autoSave === true || autoSave === 'true') {
       const d = analysis.data;
+      const safeClamp = (val, max) => String(val || '').trim().slice(0, max);
       const log = await DiagnosticLog.create({
         userId: req.user._id,
         type: 'image-diagnosis',
-        title: d.title || 'AI Vision Diagnostic Scan',
-        desc: `${analysis.source} | ${d.etiology || preset}`,
-        result: `${d.severity} | ${d.confidence}`,
+        title: safeClamp(d.title || 'AI Vision Diagnostic Scan', 180),
+        desc: safeClamp(`${analysis.source} | ${d.etiology || preset}`, 1000),
+        result: safeClamp(`${d.severity} | ${d.confidence}`, 1000),
         riskLevel: ['Low', 'Moderate', 'High', 'Critical', 'Informational'].includes(d.riskLevel)
           ? d.riskLevel
           : 'Informational',
-        summary: analysis.disclaimer,
+        summary: safeClamp(analysis.disclaimer, 11800),
         recommendations: d.recommendations || [],
         modelInfo: {
           engine: analysis.source,
@@ -59,6 +60,7 @@ router.post('/vision-scan', protect, imageUpload.single('image'), async (req, re
     return res.json({
       success: true,
       source: analysis.source,
+      model: analysis.model || null,
       isTrainedClinicalModel: analysis.isTrainedClinicalModel,
       warning: analysis.warning || null,
       disclaimer: analysis.disclaimer,

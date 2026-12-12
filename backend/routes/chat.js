@@ -69,7 +69,7 @@ router.post('/message', protect, async (req, res, next) => {
       userId: req.user._id,
       sessionId,
       role: 'assistant',
-      content: reply.content,
+      content: String(reply.content || '').slice(0, 11800),
       triageLevel: reply.triageLevel,
       source: reply.source,
       referencedLogIds: reply.referencedLogIds || []
