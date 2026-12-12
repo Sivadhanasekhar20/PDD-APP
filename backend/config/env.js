@@ -82,7 +82,16 @@ function parseCorsOrigins(isProdEnv = IS_PROD) {
 
 function hasPlaceholderUri(uri) {
   if (!uri) return true;
-  return uri.includes('<username>') || uri.includes('<password>') || uri.includes('cluster0.xxxxx');
+  const val = String(uri);
+  return (
+    val.includes('<username>') ||
+    val.includes('<password>') ||
+    val.includes('<db_user>') ||
+    val.includes('<db_password>') ||
+    val.includes('<cluster-host>') ||
+    val.includes('<cluster>') ||
+    val.includes('cluster0.xxxxx')
+  );
 }
 
 function hasGeminiKey() {

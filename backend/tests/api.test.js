@@ -406,10 +406,26 @@ describe('GRAVITY AI Healthcare End-to-End API Suite', () => {
       assert.deepEqual(prodOrigins, ['https://sivadhanasekhar20.github.io']);
       assert.equal(prodOrigins.some((o) => o.includes('localhost')), false);
       assert.equal(envCfg.hasPlaceholderUri('mongodb+srv://<username>:<password>@x'), true);
+      assert.equal(envCfg.hasPlaceholderUri('mongodb+srv://<db_user>:<db_password>@cluster0.abcde.mongodb.net/'), true);
       assert.equal(
         envCfg.hasPlaceholderUri('mongodb+srv://appuser:realpass@cluster0.abcde.mongodb.net/gravity'),
         false
       );
+
+      const dbCfg = require('../config/db');
+      assert.equal(
+        dbCfg.sanitizeMongoUri('"mongodb+srv://appuser:My@Pass/1?2@cluster0.abcde.mongodb.net/gravity_health?retryWrites=true"'),
+        'mongodb+srv://appuser:My%40Pass%2F1%3F2@cluster0.abcde.mongodb.net/gravity_health?retryWrites=true'
+      );
+      assert.equal(
+        dbCfg.sanitizeMongoUri('mongodb+srv://appuser:My%40Pass@cluster0.abcde.mongodb.net/gravity_health'),
+        'mongodb+srv://appuser:My%40Pass@cluster0.abcde.mongodb.net/gravity_health'
+      );
+      assert.equal(dbCfg.extractUriDbName('mongodb+srv://u:p@cluster0.abcde.mongodb.net/?appName=Cluster0'), '');
+      assert.equal(dbCfg.extractUriDbName('mongodb+srv://u:p@cluster0.abcde.mongodb.net/gravity_health'), 'gravity_health');
+      const diag = dbCfg.describeMongoUriShape('mongodb+srv://u:p@secret123@cluster0.abcde.mongodb.net/gravity_health');
+      assert.equal(diag.includes('secret123'), false);
+      assert.equal(diag.includes('cluster0.abcde'), false);
     } finally {
       if (prevClient === undefined) delete process.env.CLIENT_URL;
       else process.env.CLIENT_URL = prevClient;
