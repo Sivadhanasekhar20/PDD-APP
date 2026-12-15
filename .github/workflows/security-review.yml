@@ -1,0 +1,130 @@
+name: Automated Application Security Review
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Optional live non-destructive DAST target base URL'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  security-assessment:
+    name: Auto-Detect Stack, SAST, SCA, DAST & Report Generation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Backend Technology Stack
+        id: detect
+        shell: bash
+        run: |
+          STACK="unknown"
+          if [ -f "backend/package.json" ] || [ -f "package.json" ]; then
+            STACK="nodejs"
+          elif [ -f "requirements.txt" ] || [ -f "pyproject.toml" ]; then
+            STACK="python"
+          elif [ -f "pom.xml" ] || [ -f "build.gradle" ]; then
+            STACK="java"
+          elif [ -f "go.mod" ]; then
+            STACK="go"
+          elif [ -f "Gemfile" ]; then
+            STACK="ruby"
+          elif ls *.csproj >/dev/null 2>&1; then
+            STACK="dotnet"
+          elif [ -f "composer.json" ]; then
+            STACK="php"
+          fi
+          echo "stack=$STACK" >> "$GITHUB_OUTPUT"
+          echo "Detected backend technology: $STACK"
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Backend & Security Audit Dependencies
+        shell: bash
+        run: |
+          if [ -f "backend/package-lock.json" ]; then
+            npm --prefix backend ci --ignore-scripts
+          elif [ -f "backend/package.json" ]; then
+            npm --prefix backend install --ignore-scripts
+          fi
+          npm --prefix scripts/security install --no-audit --no-fund
+
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Semgrep SAST Scan
+        uses: semgrep/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: >-
+            p/security-audit
+            p/owasp-top-ten
+
+      - name: Run Trivy Filesystem & Vulnerability Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'json'
+          output: 'trivy-results.json'
+          scanners: 'vuln,misconfig,secret'
+
+      - name: Run Dependency Audit (npm audit)
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "${{ steps.detect.outputs.stack }}" = "nodejs" ] && [ -f "backend/package-lock.json" ]; then
+            npm --prefix backend audit --json > npm-audit-ci.json || true
+          fi
+
+      - name: Run Automated SAST, Non-Destructive DAST & Report Generator
+        env:
+          TARGET_URL: ${{ github.event.inputs.target_url }}
+          NPM_AUDIT_JSON: npm-audit-ci.json
+          TRIVY_JSON: trivy-results.json
+        run: node scripts/security/run-security-audit.js
+
+      - name: Publish GitHub Actions Security Summary
+        shell: bash
+        run: |
+          if [ -f "Vulnerability Test Results/executive-summary.md" ]; then
+            cat "Vulnerability Test Results/executive-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Security Assessment Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnerability-test-results
+          path: Vulnerability Test Results/
+          retention-days: 30
+
+      - name: Gate Only on Critical Vulnerabilities
+        shell: bash
+        run: |
+          CRITICAL_COUNT=$(node -e "const fs=require('fs'); const s=JSON.parse(fs.readFileSync('Vulnerability Test Results/summary.json','utf8')); console.log(s.counts.Critical || 0);")
+          echo "Critical vulnerabilities detected: $CRITICAL_COUNT"
+          if [ "$CRITICAL_COUNT" -gt 0 ]; then
+            echo "::error::Failing build because $CRITICAL_COUNT Critical vulnerability finding(s) were detected."
+            exit 1
+          fi
