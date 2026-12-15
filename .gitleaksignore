@@ -1,0 +1,2 @@
+# Audited false-positive test fixture: intentional forged dummy JWT payload {"id":"fake"} used by Selenium negative-auth test
+50d354dcdc51a0527ee9569f799a5c5507560db9:selenium-tests/tests/login-tests.js:generic-api-key:631

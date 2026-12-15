@@ -73,12 +73,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Semgrep SAST Scan
-        uses: semgrep/semgrep-action@v1
         continue-on-error: true
-        with:
-          config: >-
-            p/security-audit
-            p/owasp-top-ten
+        shell: bash
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep:latest \
+            semgrep scan --config p/security-audit --config p/owasp-top-ten --json -o semgrep-results.json || true
+          if [ -f "semgrep-results.json" ]; then
+            node -e "const r=JSON.parse(require('fs').readFileSync('semgrep-results.json','utf8')); console.log('Semgrep findings:', (r.results||[]).length, 'errors:', (r.errors||[]).length);"
+          fi
 
       - name: Run Trivy Filesystem & Vulnerability Scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -111,6 +113,18 @@ jobs:
           if [ -f "Vulnerability Test Results/executive-summary.md" ]; then
             cat "Vulnerability Test Results/executive-summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
+          node -e "
+            const fs = require('fs');
+            if (fs.existsSync('trivy-results.json')) {
+              const t = JSON.parse(fs.readFileSync('trivy-results.json', 'utf8'));
+              const vulns = (t.Results || []).flatMap(r => r.Vulnerabilities || []);
+              console.log('Trivy vulnerabilities:', vulns.length);
+            }
+            if (fs.existsSync('semgrep-results.json')) {
+              const s = JSON.parse(fs.readFileSync('semgrep-results.json', 'utf8'));
+              console.log('Semgrep findings:', (s.results || []).length);
+            }
+          "
 
       - name: Upload Security Assessment Artifacts
         uses: actions/upload-artifact@v4
