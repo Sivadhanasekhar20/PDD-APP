@@ -104,7 +104,7 @@ module.exports = {
   IS_PROD,
   PORT: parseInt(process.env.PORT || '5000', 10),
   JWT_SECRET: resolveJwtSecret(),
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '12h',
   MONGODB_URI: (process.env.MONGODB_URI || '').trim(),
   USE_MEMORY_DB: process.env.USE_MEMORY_DB === 'true',
   ALLOW_MEMORY_DB_FALLBACK: process.env.ALLOW_MEMORY_DB_FALLBACK !== 'false' && !IS_PROD,

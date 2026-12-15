@@ -45,13 +45,31 @@
     return window.GRAVITY_RUNTIME?.getApiBase?.() || '';
   }
 
+  function isSameOriginApi() {
+    const base = getApiBase();
+    if (!base) return true;
+    try {
+      return new URL(base, window.location.origin).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  function persistSessionAuth(data) {
+    if (!isSameOriginApi() && data?.token) {
+      setToken(data.token);
+    } else {
+      clearToken();
+    }
+  }
+
   function showToast(message, type = 'info') {
     const container = $('toast-container');
     if (!container) return;
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     const icon = type === 'success' ? '✓' : type === 'error' ? '!' : 'i';
-    toast.innerHTML = `<span style="font-weight:bold;font-size:1rem">${icon}</span><div>${escapeHtml(message)}</div>`;
+    toast.innerHTML = `<span class="toast-icon">${icon}</span><div>${escapeHtml(message)}</div>`;
     container.appendChild(toast);
     setTimeout(() => toast.remove(), 4200);
   }
@@ -71,6 +89,7 @@
   }
 
   function handleUnauthorized() {
+    delete document.body.dataset.sessionReady;
     clearToken();
     state.user = null;
     $('auth-view')?.classList.add('active');
@@ -98,7 +117,7 @@
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const config = { method, headers };
+    const config = { method, headers, credentials: 'include' };
     if (body) {
       config.body = isFormData ? body : JSON.stringify(body);
     }
@@ -113,7 +132,15 @@
         data = { success: res.ok, message: await res.text() };
       }
 
-      if (res.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/signup') {
+      const isWrongCurrentPassword =
+        endpoint === '/auth/change-password' &&
+        String(data?.message || '').toLowerCase().includes('current password');
+      if (
+        res.status === 401 &&
+        endpoint !== '/auth/login' &&
+        endpoint !== '/auth/signup' &&
+        !isWrongCurrentPassword
+      ) {
         handleUnauthorized();
       }
       updateApiConnectionUI(true, 'API Connected');
@@ -134,14 +161,16 @@
   async function downloadPdfEndpoint(endpoint, fallbackFilename) {
     const base = getApiBase();
     const token = getToken();
-    if (!base || !token) {
+    if (!base || (!token && !isSameOriginApi())) {
       showToast('Sign in with a connected backend to export PDF reports.', 'error');
       return;
     }
 
     try {
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const res = await fetch(`${base}${endpoint}`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers,
+        credentials: 'include'
       });
       if (!res.ok) {
         let msg = 'Failed to generate PDF report.';
@@ -335,7 +364,11 @@
   });
   $('api-config-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const val = $('api-base-input')?.value || '';
+    const val = ($('api-base-input')?.value || '').trim();
+    if (!/^https?:\/\/.+/i.test(val)) {
+      showToast('Enter a valid http:// or https:// backend URL.', 'error');
+      return;
+    }
     const saved = window.GRAVITY_RUNTIME?.setApiBase(val);
     if (!saved) {
       showToast('Enter a valid http:// or https:// backend URL.', 'error');
@@ -502,6 +535,7 @@
   });
 
   async function bootstrapSession() {
+    delete document.body.dataset.sessionReady;
     $('auth-view')?.classList.remove('active');
     await Promise.all([
       loadProfile(),
@@ -511,6 +545,7 @@
       loadReminders()
     ]);
     switchView('dashboard');
+    document.body.dataset.sessionReady = 'true';
   }
 
   $('signin-form')?.addEventListener('submit', async (e) => {
@@ -525,8 +560,8 @@
     const btn = e.target.querySelector('button[type="submit"]');
     await withButtonLock(btn, 'Signing in...', async () => {
       const res = await apiRequest('/auth/login', 'POST', { email, password });
-      if (res.ok && res.data.token) {
-        setToken(res.data.token);
+      if (res.ok && (res.data.cookieAuth || res.data.token)) {
+        persistSessionAuth(res.data);
         state.user = res.data.user;
         updateUserUI();
         showToast(res.data.message || 'Signed in successfully.', 'success');
@@ -554,8 +589,8 @@
     const btn = e.target.querySelector('button[type="submit"]');
     await withButtonLock(btn, 'Creating Account...', async () => {
       const res = await apiRequest('/auth/signup', 'POST', { name, email, password });
-      if (res.ok && res.data.token) {
-        setToken(res.data.token);
+      if (res.ok && (res.data.cookieAuth || res.data.token)) {
+        persistSessionAuth(res.data);
         state.user = res.data.user;
         updateUserUI();
         showToast(res.data.message || 'Account created.', 'success');
@@ -638,7 +673,7 @@
       .slice(0, 5)
       .map(
         (item) => `
-      <div class="action-tile my-sm" style="cursor:default;">
+      <div class="action-tile my-sm cursor-default">
         <div class="tile-icon ${item.type === 'wound' ? 'icon-cyan' : item.type === 'cardiac' ? 'icon-purple' : 'icon-pink'}">
           <svg><use href="#icon-${item.type === 'wound' ? 'wound' : item.type === 'cardiac' ? 'heart' : item.type === 'lab-report' ? 'reports' : 'image'}"></use></svg>
         </div>
@@ -1751,7 +1786,7 @@
           <p class="text-xs text-cyan mb-xs">${escapeHtml(d.specialty)}${d.clinicOrHospital ? ` &bull; ${escapeHtml(d.clinicOrHospital)}` : ''}</p>
           <p class="text-xs text-muted mb-sm">${escapeHtml(d.city || 'Location unspecified')}${d.consultationFee ? ` | Fee: ${escapeHtml(d.consultationFee)}` : ''}</p>
           <p class="text-xs text-muted mb-sm">${escapeHtml(d.scheduleNote || '')}</p>
-          <div class="flex-between gap-xs mt-auto pt-sm" style="border-top:1px solid rgba(255,255,255,0.06)">
+          <div class="flex-between gap-xs mt-auto pt-sm card-actions-bar">
             <button type="button" class="btn btn-primary btn-sm btn-book-doctor" data-id="${escapeHtml(d._id)}">Request Consult</button>
             ${
               d.isClinicVerified
@@ -1917,7 +1952,7 @@
                 : 'badge-warning';
         return `
         <div class="appointment-row">
-          <div style="flex:1">
+          <div class="flex-1">
             <h4>${escapeHtml(a.doctorName)} <span class="badge ${statusCls}">${escapeHtml(a.status)}</span></h4>
             <p class="text-xs text-cyan">${escapeHtml(a.specialty)} &bull; ${escapeHtml(a.consultationType || 'Teleconsultation')}</p>
             <p class="text-xs text-muted mt-xs">${escapeHtml(a.date)} at ${escapeHtml(a.time)} &bull; Reason: ${escapeHtml(a.reason)}</p>
@@ -2133,8 +2168,8 @@
         currentPassword,
         newPassword
       });
-      if (res.ok && res.data.token) {
-        setToken(res.data.token);
+      if (res.ok && (res.data.cookieAuth || res.data.token)) {
+        persistSessionAuth(res.data);
         $('password-change-form')?.reset();
         showToast('Password updated & older sessions revoked.', 'success');
       } else {
@@ -2182,6 +2217,14 @@
         return;
       }
       clearToken();
+    } else if (isSameOriginApi()) {
+      const res = await apiRequest('/auth/session');
+      if (res.ok && res.data.authenticated && res.data.user) {
+        state.user = res.data.user;
+        updateUserUI();
+        await bootstrapSession();
+        return;
+      }
     }
     $('auth-view')?.classList.add('active');
   })();

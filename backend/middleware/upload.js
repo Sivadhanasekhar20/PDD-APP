@@ -13,15 +13,15 @@ const ALLOWED_IMAGE_MIME = new Set([
   'image/gif'
 ]);
 
-const ALLOWED_REPORT_MIME = new Set([
-  'text/plain',
-  'text/csv',
-  'application/csv',
-  'application/json',
-  'image/jpeg',
-  'image/png',
-  'image/webp'
-]);
+const REPORT_EXT_MIME_MAP = {
+  '.txt': new Set(['text/plain']),
+  '.csv': new Set(['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel']),
+  '.json': new Set(['application/json', 'text/plain']),
+  '.png': new Set(['image/png']),
+  '.jpg': new Set(['image/jpeg']),
+  '.jpeg': new Set(['image/jpeg']),
+  '.webp': new Set(['image/webp'])
+};
 
 const storage = multer.memoryStorage();
 
@@ -48,10 +48,11 @@ const reportUpload = multer({
     files: 1
   },
   fileFilter: (req, file, cb) => {
-    const ext = (file.originalname || '').toLowerCase();
-    const validExt = /\.(txt|csv|json|png|jpg|jpeg|webp)$/i.test(ext);
-    if (!ALLOWED_REPORT_MIME.has(file.mimetype) && !validExt) {
-      const err = new Error('Unsupported report file. Allowed: TXT, CSV, JSON, PNG, JPG, WEBP.');
+    const extMatch = (file.originalname || '').toLowerCase().match(/\.(txt|csv|json|png|jpg|jpeg|webp)$/i);
+    const ext = extMatch ? `.${extMatch[1].toLowerCase()}` : '';
+    const allowedMimes = ext ? REPORT_EXT_MIME_MAP[ext] : null;
+    if (!allowedMimes || !allowedMimes.has(file.mimetype)) {
+      const err = new Error('Unsupported report file or mismatched MIME type. Allowed: TXT, CSV, JSON, PNG, JPG, WEBP.');
       err.statusCode = 400;
       return cb(err);
     }
@@ -165,8 +166,21 @@ function validateAndInspectImageBuffer(buffer, originalName = 'uploaded-image') 
   };
 }
 
+/**
+ * Verify uploaded text/CSV/JSON report buffers do not contain raw binary null bytes.
+ */
+function validateTextReportBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return;
+  if (buffer.includes(0x00)) {
+    const err = new Error('Uploaded report file appears to be binary rather than plain UTF-8 text.');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
 module.exports = {
   imageUpload,
   reportUpload,
-  validateAndInspectImageBuffer
+  validateAndInspectImageBuffer,
+  validateTextReportBuffer
 };

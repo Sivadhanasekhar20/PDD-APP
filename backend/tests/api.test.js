@@ -460,4 +460,85 @@ describe('GRAVITY AI Healthcare End-to-End API Suite', () => {
       else process.env.CORS_ORIGINS = prevCors;
     }
   });
+
+  it('enforces remediated security controls across auth, validation, CSP, uploads, and cookies', async () => {
+    // 1. Weak uniform & oversized >72-byte passwords rejected (SEC-002)
+    const weakSignup = await request(app)
+      .post('/api/auth/signup')
+      .send({ name: 'Weak Pass', email: 'weak_sec@example.com', password: 'aaaaaaaa' });
+    assert.equal(weakSignup.status, 400);
+
+    const longSignup = await request(app)
+      .post('/api/auth/signup')
+      .send({ name: 'Long Pass', email: 'long_sec@example.com', password: 'A1!' + 'x'.repeat(75) });
+    assert.equal(longSignup.status, 400);
+
+    // 2. Register clean security probe user and inspect headers + same-origin HttpOnly cookie (SEC-007 / SEC-008)
+    const probeEmail = 'sec_verify_probe@example.com';
+    const probePass = 'SecVerify!2026';
+    const secUser = await request(app)
+      .post('/api/auth/signup')
+      .set('Host', '127.0.0.1:5000')
+      .set('Origin', 'http://127.0.0.1:5000')
+      .send({ name: 'Security Probe', email: probeEmail, password: probePass });
+    assert.equal(secUser.status, 201);
+    assert.equal(secUser.body.cookieAuth, true);
+    assert.equal(secUser.body.token, undefined);
+
+    const setCookieHeader = (secUser.headers['set-cookie'] || []).join('; ');
+    assert.match(setCookieHeader, /gravity_session=/);
+    assert.match(setCookieHeader, /HttpOnly/i);
+    assert.match(setCookieHeader, /SameSite=Lax/i);
+
+    const csp = secUser.headers['content-security-policy'] || '';
+    assert.equal(csp.includes("'unsafe-inline'"), false);
+    assert.match(csp, /frame-ancestors 'none'/);
+
+    const sessionCookie = (secUser.headers['set-cookie'] || [])[0].split(';')[0];
+
+    // 3. Upfront ObjectId validation (400) & invalid date query parameter (400) (SEC-003 / SEC-004)
+    const badId = await request(app)
+      .get('/api/reports/not-an-objectid/pdf')
+      .set('Cookie', sessionCookie);
+    assert.equal(badId.status, 400);
+
+    const badDate = await request(app)
+      .get('/api/reports?from=not-a-valid-date')
+      .set('Cookie', sessionCookie);
+    assert.equal(badDate.status, 400);
+
+    // NoSQL $ne operator query safely stripped instead of throwing CastError (SEC-003)
+    const docProbe = await request(app)
+      .get('/api/doctors?specialty[$ne]=Cardiologist')
+      .set('Cookie', sessionCookie);
+    assert.equal(docProbe.status, 200);
+
+    // 4. Global JSON body size limit capped at 256kb & strict spoofed .txt MIME check (SEC-005 / SEC-006)
+    const bigPayload = await request(app)
+      .post('/api/auth/login')
+      .send({ email: probeEmail, password: 'x'.repeat(300 * 1024) });
+    assert.equal(bigPayload.status, 413);
+
+    const spoofReport = await request(app)
+      .post('/api/reports/analyze')
+      .set('Cookie', sessionCookie)
+      .attach('file', Buffer.from('MZ\x00binary'), {
+        filename: 'spoof.txt',
+        contentType: 'application/x-msdownload'
+      });
+    assert.equal(spoofReport.status, 400);
+
+    // 5. Opaque null origin rejected by CORS (SEC-008) & per-account lockout triggers 429 on 10th fail (SEC-009)
+    const nullCors = await request(app).get('/api/health').set('Origin', 'null');
+    assert.equal(nullCors.status, 403);
+
+    let lockedStatus = 0;
+    for (let attempt = 1; attempt <= 11; attempt += 1) {
+      const r = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'lock_target@example.com', password: 'WrongPassword!1' });
+      lockedStatus = r.status;
+    }
+    assert.equal(lockedStatus, 429);
+  });
 });

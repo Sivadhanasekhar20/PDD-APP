@@ -93,10 +93,9 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.pre('save', async function hashPasswordIfModified(next) {
-  if (!this.isModified('passwordHash')) return next();
+userSchema.pre('save', async function hashPasswordIfModified() {
+  if (!this.isModified('passwordHash')) return;
   this.passwordHash = await bcrypt.hash(this.passwordHash, 12);
-  next();
 });
 
 userSchema.methods.verifyPassword = function verifyPassword(candidatePassword) {

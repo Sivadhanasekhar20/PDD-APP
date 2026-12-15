@@ -45,9 +45,9 @@
     resolvedApiBase = savedApi;
   } else if (isLocalhost) {
     resolvedApiBase =
-      global.location.port === '5000' || !global.location.port
-        ? `${origin}/api`
-        : 'http://localhost:5000/api';
+      global.location.port === '5500' || global.location.port === '5501'
+        ? 'http://localhost:5000/api'
+        : `${origin}/api`;
   } else if (DEPLOYED_BACKEND_URL) {
     resolvedApiBase = sanitizeApiUrl(DEPLOYED_BACKEND_URL);
   } else if (!isGitHubPages && origin.startsWith('http')) {
@@ -65,7 +65,9 @@
           global.localStorage.removeItem(STORAGE_KEY);
         } catch {}
         resolvedApiBase = isLocalhost
-          ? 'http://localhost:5000/api'
+          ? global.location.port === '5500'
+            ? 'http://localhost:5000/api'
+            : `${origin}/api`
           : sanitizeApiUrl(DEPLOYED_BACKEND_URL);
         return resolvedApiBase;
       }

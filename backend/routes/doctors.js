@@ -5,13 +5,16 @@
 const express = require('express');
 const Doctor = require('../models/Doctor');
 const { protect } = require('../middleware/auth');
+const { validateObjectIdParam } = require('../middleware/security');
 
 const router = express.Router();
+router.param('id', validateObjectIdParam('id'));
 
 // ── GET /api/doctors ──────────────────────────────────────────
 router.get('/', protect, async (req, res, next) => {
   try {
-    const { specialty, q } = req.query;
+    const specialty = typeof req.query.specialty === 'string' ? req.query.specialty.trim() : '';
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const query = {
       $or: [{ userId: req.user._id }, { isClinicVerified: true }]
     };
@@ -20,7 +23,7 @@ router.get('/', protect, async (req, res, next) => {
       query.specialty = specialty;
     }
 
-    if (q && String(q).trim()) {
+    if (q) {
       const regex = new RegExp(String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       query.$and = [
         {

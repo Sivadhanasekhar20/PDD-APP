@@ -1,9 +1,16 @@
 # Dependencies & Caches
 node_modules/
 backend/node_modules/
+selenium-tests/node_modules/
+appium-tests/node_modules/
+scripts/security/node_modules/
+.appium-home/
+appium-tests/.appium-home/
 backend/.cache/
 *.bson
 backend/.local-dev-db.bson
+npm-audit-ci.json
+trivy-results.json
 
 # Secrets & Environment
 .env

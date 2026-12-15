@@ -7,7 +7,12 @@ const DiagnosticLog = require('../models/DiagnosticLog');
 const Appointment = require('../models/Appointment');
 const Reminder = require('../models/Reminder');
 const { protect } = require('../middleware/auth');
-const { reportUpload, validateAndInspectImageBuffer } = require('../middleware/upload');
+const {
+  reportUpload,
+  validateAndInspectImageBuffer,
+  validateTextReportBuffer
+} = require('../middleware/upload');
+const { validateObjectIdParam, parseSafeQueryDate, emitSecurityEvent } = require('../middleware/security');
 const { analyzeMedicalReport } = require('../services/reportParser');
 const {
   generateDiagnosticPdfBuffer,
@@ -15,29 +20,35 @@ const {
 } = require('../services/pdfService');
 
 const router = express.Router();
+router.param('id', validateObjectIdParam('id'));
 
 // ── GET /api/reports — Filter & Search Patient Reports ────────
 router.get('/', protect, async (req, res, next) => {
   try {
-    const { type, q, from, to, riskLevel } = req.query;
+    const type = typeof req.query.type === 'string' ? req.query.type.trim() : '';
+    const riskLevel = typeof req.query.riskLevel === 'string' ? req.query.riskLevel.trim() : '';
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const fromParsed = parseSafeQueryDate(req.query.from, false);
+    const toParsed = parseSafeQueryDate(req.query.to, true);
+
+    if (!fromParsed.ok || !toParsed.ok) {
+      return res.status(400).json({ success: false, message: 'Invalid date filter parameter.' });
+    }
+
     const query = { userId: req.user._id };
 
-    if (type && type !== 'all') {
+    if (type && type !== 'all' && ['wound', 'cardiac', 'image-diagnosis', 'lab-report'].includes(type)) {
       query.type = type;
     }
-    if (riskLevel && riskLevel !== 'all') {
+    if (riskLevel && riskLevel !== 'all' && ['Low', 'Moderate', 'High', 'Critical', 'Informational'].includes(riskLevel)) {
       query.riskLevel = riskLevel;
     }
-    if (from || to) {
+    if (fromParsed.value || toParsed.value) {
       query.createdAt = {};
-      if (from) query.createdAt.$gte = new Date(from);
-      if (to) {
-        const end = new Date(to);
-        end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
-      }
+      if (fromParsed.value) query.createdAt.$gte = fromParsed.value;
+      if (toParsed.value) query.createdAt.$lte = toParsed.value;
     }
-    if (q && String(q).trim()) {
+    if (q) {
       const regex = new RegExp(String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       query.$or = [{ title: regex }, { desc: regex }, { result: regex }, { summary: regex }];
     }
@@ -72,6 +83,8 @@ router.post('/analyze', protect, reportUpload.single('file'), async (req, res, n
     if (file && mimeType.startsWith('image/')) {
       imageMeta = validateAndInspectImageBuffer(file.buffer, file.originalname);
       mimeType = imageMeta.mimeType;
+    } else if (file) {
+      validateTextReportBuffer(file.buffer);
     }
 
     const analysis = await analyzeMedicalReport({
@@ -131,6 +144,7 @@ router.get('/summary/pdf', protect, async (req, res, next) => {
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="GRAVITY_HealthSummary_${safeName}.pdf"`);
+    emitSecurityEvent({ event: 'PHI_PDF_EXPORT', req, userId: req.user._id, outcome: 'success', detail: 'health_summary' });
     return res.send(pdfBuffer);
   } catch (err) {
     return next(err);
@@ -152,6 +166,7 @@ router.get('/:id/pdf', protect, async (req, res, next) => {
     const pdfBuffer = await generateDiagnosticPdfBuffer(req.user, log);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="GRAVITY_Report_${log._id}.pdf"`);
+    emitSecurityEvent({ event: 'PHI_PDF_EXPORT', req, userId: req.user._id, outcome: 'success', detail: String(log._id) });
     return res.send(pdfBuffer);
   } catch (err) {
     return next(err);

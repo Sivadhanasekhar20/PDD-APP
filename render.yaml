@@ -21,7 +21,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
-        value: 7d
+        value: 12h
       - key: CLIENT_URL
         value: https://sivadhanasekhar20.github.io
       - key: CORS_ORIGINS

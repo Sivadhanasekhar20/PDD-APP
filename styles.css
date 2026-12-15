@@ -1349,3 +1349,10 @@ input[type="range"] {
   .chat-bubble { max-width: 94%; }
   .chat-input-row { flex-direction: column; }
 }
+
+/* CSP-safe utility classes */
+.svg-sprite-defs { display: none; }
+.toast-icon { font-weight: bold; font-size: 1rem; }
+.cursor-default { cursor: default; }
+.card-actions-bar { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.flex-1 { flex: 1; }

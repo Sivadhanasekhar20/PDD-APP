@@ -1,0 +1,12 @@
+{
+  "name": "gravity-security-audit",
+  "version": "1.0.0",
+  "description": "Automated stack discovery, SAST, non-destructive DAST, dependency audit, and report generator",
+  "private": true,
+  "scripts": {
+    "audit": "node run-security-audit.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

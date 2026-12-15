@@ -3,12 +3,15 @@
    ========================================================================== */
 
 const express = require('express');
+const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const DiagnosticLog = require('../models/DiagnosticLog');
 const Doctor = require('../models/Doctor');
 const { protect } = require('../middleware/auth');
+const { validateObjectIdParam } = require('../middleware/security');
 
 const router = express.Router();
+router.param('id', validateObjectIdParam('id'));
 
 // ── GET /api/appointments ─────────────────────────────────────
 router.get('/', protect, async (req, res, next) => {
@@ -47,6 +50,9 @@ router.post('/', protect, async (req, res, next) => {
     let resolvedDoctorId = null;
 
     if (doctorId) {
+      if (!mongoose.isValidObjectId(doctorId)) {
+        return res.status(400).json({ success: false, message: 'Invalid doctor identifier.' });
+      }
       const doctor = await Doctor.findOne({
         _id: doctorId,
         $or: [{ userId: req.user._id }, { isClinicVerified: true }]
@@ -70,12 +76,15 @@ router.post('/', protect, async (req, res, next) => {
     let verifiedLogIds = [];
     const consentGiven = Boolean(shareMedicalHistory);
     if (consentGiven && Array.isArray(sharedLogIds) && sharedLogIds.length > 0) {
-      const ownedLogs = await DiagnosticLog.find({
-        _id: { $in: sharedLogIds },
-        userId: req.user._id
-      })
-        .select('_id')
-        .lean();
+      const validIds = sharedLogIds.filter((id) => mongoose.isValidObjectId(id));
+      const ownedLogs = validIds.length
+        ? await DiagnosticLog.find({
+            _id: { $in: validIds },
+            userId: req.user._id
+          })
+            .select('_id')
+            .lean()
+        : [];
       verifiedLogIds = ownedLogs.map((l) => l._id);
     }
 
@@ -135,12 +144,15 @@ router.patch('/:id', protect, async (req, res, next) => {
       if (!consent) {
         updates.sharedLogIds = [];
       } else if (Array.isArray(req.body.sharedLogIds)) {
-        const ownedLogs = await DiagnosticLog.find({
-          _id: { $in: req.body.sharedLogIds },
-          userId: req.user._id
-        })
-          .select('_id')
-          .lean();
+        const validIds = req.body.sharedLogIds.filter((id) => mongoose.isValidObjectId(id));
+        const ownedLogs = validIds.length
+          ? await DiagnosticLog.find({
+              _id: { $in: validIds },
+              userId: req.user._id
+            })
+              .select('_id')
+              .lean()
+          : [];
         updates.sharedLogIds = ownedLogs.map((l) => l._id);
       }
     }
@@ -148,7 +160,7 @@ router.patch('/:id', protect, async (req, res, next) => {
     const appt = await Appointment.findOneAndUpdate(
       { _id: req.params.id, userId: req.user._id },
       { $set: updates },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     )
       .populate('sharedLogIds', 'title type riskLevel result createdAt')
       .lean();

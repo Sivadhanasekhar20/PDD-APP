@@ -3,9 +3,11 @@
    ========================================================================== */
 
 const express = require('express');
+const config = require('../config/env');
 const DiagnosticLog = require('../models/DiagnosticLog');
 const { protect } = require('../middleware/auth');
 const { imageUpload } = require('../middleware/upload');
+const { sanitizePlainDetails } = require('../middleware/security');
 const { analyzeMedicalImage } = require('../services/imageService');
 
 const router = express.Router();
@@ -20,6 +22,9 @@ router.post('/vision-scan', protect, imageUpload.single('image'), async (req, re
 
     if (!imageBuffer && imageBase64) {
       const cleaned = String(imageBase64).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+      if (cleaned.length > Math.ceil((config.MAX_UPLOAD_BYTES * 4) / 3) + 128) {
+        return res.status(413).json({ success: false, message: 'Encoded image exceeds 10 MB limit.' });
+      }
       imageBuffer = Buffer.from(cleaned, 'base64');
       originalName = 'canvas-or-base64-upload';
     }
@@ -52,7 +57,7 @@ router.post('/vision-scan', protect, imageUpload.single('image'), async (req, re
           disclaimer: analysis.disclaimer
         },
         imageMeta: analysis.imageMeta || undefined,
-        details: d
+        details: sanitizePlainDetails(d)
       });
       savedRecord = log.toClientFormat();
     }

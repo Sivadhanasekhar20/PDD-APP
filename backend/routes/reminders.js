@@ -5,8 +5,10 @@
 const express = require('express');
 const Reminder = require('../models/Reminder');
 const { protect } = require('../middleware/auth');
+const { validateObjectIdParam } = require('../middleware/security');
 
 const router = express.Router();
+router.param('id', validateObjectIdParam('id'));
 
 // ── GET /api/reminders ────────────────────────────────────────
 router.get('/', protect, async (req, res, next) => {

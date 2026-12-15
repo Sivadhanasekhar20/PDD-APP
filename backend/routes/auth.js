@@ -4,9 +4,32 @@
 
 const express = require('express');
 const User = require('../models/User');
-const { protect, signUserToken } = require('../middleware/auth');
+const { protect, signUserToken, resolveOptionalSessionUser } = require('../middleware/auth');
+const {
+  validatePasswordStrength,
+  setAuthCookie,
+  clearAuthCookie,
+  isSameOriginBrowserRequest,
+  checkAccountLock,
+  recordFailedLogin,
+  clearFailedLogin,
+  emitSecurityEvent
+} = require('../middleware/security');
 
 const router = express.Router();
+
+function buildAuthPayload(req, message, user, token) {
+  const payload = {
+    success: true,
+    message,
+    cookieAuth: true,
+    user
+  };
+  if (!isSameOriginBrowserRequest(req)) {
+    payload.token = token;
+  }
+  return payload;
+}
 
 // ── POST /api/auth/signup ─────────────────────────────────────
 router.post('/signup', async (req, res, next) => {
@@ -22,10 +45,11 @@ router.post('/signup', async (req, res, next) => {
       });
     }
 
-    if (password.length < 8) {
+    const pwdCheck = validatePasswordStrength(password);
+    if (!pwdCheck.valid) {
       return res.status(400).json({
         success: false,
-        message: 'Password must be at least 8 characters long.'
+        message: pwdCheck.message
       });
     }
 
@@ -45,13 +69,10 @@ router.post('/signup', async (req, res, next) => {
     });
 
     const token = signUserToken(user);
+    setAuthCookie(req, res, token);
+    emitSecurityEvent({ event: 'AUTH_SIGNUP', req, userId: user._id, outcome: 'success' });
 
-    return res.status(201).json({
-      success: true,
-      message: 'Account created successfully.',
-      token,
-      user: user.toJSON()
-    });
+    return res.status(201).json(buildAuthPayload(req, 'Account created successfully.', user.toJSON(), token));
   } catch (err) {
     return next(err);
   }
@@ -70,8 +91,20 @@ router.post('/login', async (req, res, next) => {
       });
     }
 
+    const lock = checkAccountLock(email);
+    if (lock.locked) {
+      res.setHeader('Retry-After', String(lock.retryAfterSec));
+      emitSecurityEvent({ event: 'AUTH_ACCOUNT_LOCKED', req, outcome: 'denied' });
+      return res.status(429).json({
+        success: false,
+        message: `Too many failed login attempts for this account. Try again in ${lock.retryAfterSec}s.`
+      });
+    }
+
     const user = await User.findOne({ email }).select('+passwordHash');
     if (!user) {
+      recordFailedLogin(email);
+      emitSecurityEvent({ event: 'AUTH_LOGIN_FAILED', req, outcome: 'denied', detail: 'unknown_user' });
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password.'
@@ -80,26 +113,35 @@ router.post('/login', async (req, res, next) => {
 
     const isValid = await user.verifyPassword(password);
     if (!isValid) {
+      recordFailedLogin(email);
+      emitSecurityEvent({ event: 'AUTH_LOGIN_FAILED', req, userId: user._id, outcome: 'denied', detail: 'bad_password' });
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password.'
       });
     }
 
+    clearFailedLogin(email);
     user.lastLoginAt = new Date();
     await user.save();
 
     const token = signUserToken(user);
+    setAuthCookie(req, res, token);
+    emitSecurityEvent({ event: 'AUTH_LOGIN_SUCCESS', req, userId: user._id, outcome: 'success' });
 
-    return res.json({
-      success: true,
-      message: `Welcome back, ${user.name}!`,
-      token,
-      user: user.toJSON()
-    });
+    return res.json(buildAuthPayload(req, `Welcome back, ${user.name}!`, user.toJSON(), token));
   } catch (err) {
     return next(err);
   }
+});
+
+// ── GET /api/auth/session ─────────────────────────────────────
+router.get('/session', async (req, res) => {
+  const user = await resolveOptionalSessionUser(req);
+  if (!user) {
+    return res.json({ success: true, authenticated: false, user: null });
+  }
+  return res.json({ success: true, authenticated: true, user });
 });
 
 // ── GET /api/auth/me ──────────────────────────────────────────
@@ -111,6 +153,8 @@ router.get('/me', protect, (req, res) => {
 router.post('/logout', protect, async (req, res, next) => {
   try {
     await User.findByIdAndUpdate(req.user._id, { $inc: { tokenVersion: 1 } });
+    clearAuthCookie(req, res);
+    emitSecurityEvent({ event: 'AUTH_LOGOUT', req, userId: req.user._id, outcome: 'success' });
     return res.json({
       success: true,
       message: 'Signed out and invalidated active session tokens.'
@@ -133,10 +177,11 @@ router.post('/change-password', protect, async (req, res, next) => {
       });
     }
 
-    if (newPassword.length < 8) {
+    const pwdCheck = validatePasswordStrength(newPassword);
+    if (!pwdCheck.valid) {
       return res.status(400).json({
         success: false,
-        message: 'New password must be at least 8 characters long.'
+        message: pwdCheck.message
       });
     }
 
@@ -147,6 +192,7 @@ router.post('/change-password', protect, async (req, res, next) => {
 
     const matches = await user.verifyPassword(currentPassword);
     if (!matches) {
+      emitSecurityEvent({ event: 'AUTH_PASSWORD_CHANGE_FAILED', req, userId: req.user._id, outcome: 'denied' });
       return res.status(401).json({
         success: false,
         message: 'Current password is incorrect.'
@@ -158,11 +204,17 @@ router.post('/change-password', protect, async (req, res, next) => {
     await user.save();
 
     const freshToken = signUserToken(user);
-    return res.json({
+    setAuthCookie(req, res, freshToken);
+    emitSecurityEvent({ event: 'AUTH_PASSWORD_CHANGED', req, userId: user._id, outcome: 'success' });
+    const payload = {
       success: true,
-      message: 'Password updated and previous sessions revoked.',
-      token: freshToken
-    });
+      cookieAuth: true,
+      message: 'Password updated and previous sessions revoked.'
+    };
+    if (!isSameOriginBrowserRequest(req)) {
+      payload.token = freshToken;
+    }
+    return res.json(payload);
   } catch (err) {
     return next(err);
   }

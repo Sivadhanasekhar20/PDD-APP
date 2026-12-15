@@ -6,32 +6,39 @@ const express = require('express');
 const DiagnosticLog = require('../models/DiagnosticLog');
 const { protect } = require('../middleware/auth');
 const { imageUpload, validateAndInspectImageBuffer } = require('../middleware/upload');
+const { validateObjectIdParam, parseSafeQueryDate, sanitizePlainDetails } = require('../middleware/security');
 const { optimizeWoundDressing } = require('../services/woundEngine');
 const { assessCardiacFibrosis } = require('../services/cardiacEngine');
 
 const router = express.Router();
+router.param('id', validateObjectIdParam('id'));
 
 // ── GET /api/diagnostics ──────────────────────────────────────
 router.get('/', protect, async (req, res, next) => {
   try {
-    const { type, q, from, to, limit } = req.query;
+    const type = typeof req.query.type === 'string' ? req.query.type.trim() : '';
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const limit = req.query.limit;
+    const fromParsed = parseSafeQueryDate(req.query.from, false);
+    const toParsed = parseSafeQueryDate(req.query.to, true);
+
+    if (!fromParsed.ok || !toParsed.ok) {
+      return res.status(400).json({ success: false, message: 'Invalid date filter parameter.' });
+    }
+
     const query = { userId: req.user._id };
 
     if (type && ['wound', 'cardiac', 'image-diagnosis', 'lab-report'].includes(type)) {
       query.type = type;
     }
 
-    if (from || to) {
+    if (fromParsed.value || toParsed.value) {
       query.createdAt = {};
-      if (from) query.createdAt.$gte = new Date(from);
-      if (to) {
-        const end = new Date(to);
-        end.setHours(23, 59, 59, 999);
-        query.createdAt.$lte = end;
-      }
+      if (fromParsed.value) query.createdAt.$gte = fromParsed.value;
+      if (toParsed.value) query.createdAt.$lte = toParsed.value;
     }
 
-    if (q && String(q).trim()) {
+    if (q) {
       const safeRegex = new RegExp(String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       query.$or = [{ title: safeRegex }, { desc: safeRegex }, { result: safeRegex }];
     }
@@ -71,8 +78,8 @@ router.post('/', protect, async (req, res, next) => {
         : 'Informational',
       numericScore: typeof numericScore === 'number' ? numericScore : null,
       summary: String(summary || '').trim(),
-      recommendations: Array.isArray(recommendations) ? recommendations.map(String) : [],
-      details: details || {}
+      recommendations: Array.isArray(recommendations) ? recommendations.slice(0, 20).map((r) => String(r).slice(0, 500)) : [],
+      details: sanitizePlainDetails(details)
     });
 
     return res.status(201).json({
