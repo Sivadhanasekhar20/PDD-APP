@@ -81,7 +81,7 @@ jobs:
             p/owasp-top-ten
 
       - name: Run Trivy Filesystem & Vulnerability Scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: 'fs'
