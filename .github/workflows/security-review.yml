@@ -24,7 +24,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -52,7 +52,7 @@ jobs:
           echo "Detected backend technology: $STACK"
 
       - name: Setup Node.js Runtime
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '22'
 
@@ -67,7 +67,7 @@ jobs:
           npm --prefix scripts/security install --no-audit --no-fund
 
       - name: Run Gitleaks Secret Scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -79,7 +79,12 @@ jobs:
           docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep:latest \
             semgrep scan --config p/security-audit --config p/owasp-top-ten --json -o semgrep-results.json || true
           if [ -f "semgrep-results.json" ]; then
-            node -e "const r=JSON.parse(require('fs').readFileSync('semgrep-results.json','utf8')); console.log('Semgrep findings:', (r.results||[]).length, 'errors:', (r.errors||[]).length);"
+            node -e "
+              const r = JSON.parse(require('fs').readFileSync('semgrep-results.json', 'utf8'));
+              console.log('Semgrep findings:', (r.results || []).length, 'errors:', (r.errors || []).length);
+              (r.results || []).forEach((f, i) => console.log('SEMGREP_FINDING', i + 1, f.check_id, f.extra?.severity, f.path + ':' + f.start?.line, JSON.stringify((f.extra?.message || '').slice(0, 180))));
+              (r.errors || []).forEach((e, i) => console.log('SEMGREP_ERROR', i + 1, e.type || e.level, e.path || '', JSON.stringify((e.message || e.short_msg || '').slice(0, 180))));
+            "
           fi
 
       - name: Run Trivy Filesystem & Vulnerability Scan
@@ -91,6 +96,26 @@ jobs:
           format: 'json'
           output: 'trivy-results.json'
           scanners: 'vuln,misconfig,secret'
+
+      - name: Summarize Trivy Findings
+        shell: bash
+        run: |
+          if [ -f "trivy-results.json" ]; then
+            node -e "
+              const t = JSON.parse(require('fs').readFileSync('trivy-results.json', 'utf8'));
+              for (const r of (t.Results || [])) {
+                for (const v of (r.Vulnerabilities || [])) {
+                  console.log('TRIVY_VULN', r.Target, v.Severity, v.VulnerabilityID, v.PkgName + '@' + v.InstalledVersion, 'fixed=' + (v.FixedVersion || 'none'));
+                }
+                for (const m of (r.Misconfigurations || [])) {
+                  console.log('TRIVY_MISCONF', r.Target, m.Severity, m.ID, m.Title);
+                }
+                for (const s of (r.Secrets || [])) {
+                  console.log('TRIVY_SECRET', r.Target, s.Severity, s.RuleID, s.StartLine);
+                }
+              }
+            "
+          fi
 
       - name: Run Dependency Audit (npm audit)
         continue-on-error: true
@@ -127,7 +152,7 @@ jobs:
           "
 
       - name: Upload Security Assessment Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: vulnerability-test-results
           path: Vulnerability Test Results/
