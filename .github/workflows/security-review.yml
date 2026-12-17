@@ -74,9 +74,11 @@ jobs:
 
       - name: Run Semgrep SAST Scan
         continue-on-error: true
+        env:
+          WORKSPACE_DIR: ${{ github.workspace }}
         shell: bash
         run: |
-          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep:latest \
+          docker run --rm -v "${WORKSPACE_DIR}:/src" -w /src semgrep/semgrep:latest \
             semgrep scan --config p/security-audit --config p/owasp-top-ten --json -o semgrep-results.json || true
           if [ -f "semgrep-results.json" ]; then
             node -e "
@@ -103,9 +105,12 @@ jobs:
           if [ -f "trivy-results.json" ]; then
             node -e "
               const t = JSON.parse(require('fs').readFileSync('trivy-results.json', 'utf8'));
+              let prodVulns = 0, toolingVulns = 0;
               for (const r of (t.Results || [])) {
+                const isProd = r.Target === 'backend/package-lock.json';
                 for (const v of (r.Vulnerabilities || [])) {
-                  console.log('TRIVY_VULN', r.Target, v.Severity, v.VulnerabilityID, v.PkgName + '@' + v.InstalledVersion, 'fixed=' + (v.FixedVersion || 'none'));
+                  if (isProd) prodVulns++; else toolingVulns++;
+                  console.log('TRIVY_VULN', isProd ? 'PROD' : 'TOOLING', r.Target, v.Severity, v.VulnerabilityID, v.PkgName + '@' + v.InstalledVersion, 'fixed=' + (v.FixedVersion || 'none'));
                 }
                 for (const m of (r.Misconfigurations || [])) {
                   console.log('TRIVY_MISCONF', r.Target, m.Severity, m.ID, m.Title);
@@ -114,14 +119,17 @@ jobs:
                   console.log('TRIVY_SECRET', r.Target, s.Severity, s.RuleID, s.StartLine);
                 }
               }
+              console.log('Trivy summary -> production backend:', prodVulns, '| test/report tooling:', toolingVulns);
             "
           fi
 
       - name: Run Dependency Audit (npm audit)
         continue-on-error: true
+        env:
+          DETECTED_STACK: ${{ steps.detect.outputs.stack }}
         shell: bash
         run: |
-          if [ "${{ steps.detect.outputs.stack }}" = "nodejs" ] && [ -f "backend/package-lock.json" ]; then
+          if [ "$DETECTED_STACK" = "nodejs" ] && [ -f "backend/package-lock.json" ]; then
             npm --prefix backend audit --json > npm-audit-ci.json || true
           fi
 
