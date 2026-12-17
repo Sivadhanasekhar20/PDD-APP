@@ -459,8 +459,10 @@ async function runNonDestructiveDast() {
 
     // 2. Invalid & alg:none tampered JWT detection
     await recordDast('Tampered HMAC JWT rejected with 401', 'JWT Security', async () => {
+      const hdr = Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url');
+      const pld = Buffer.from(JSON.stringify({ id: '000000000000000000000001' })).toString('base64url');
       const r = await fetch(`${baseUrl}/api/auth/me`, {
-        headers: { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJpZCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMSJ9.invalid' }
+        headers: { Authorization: `Bearer ${hdr}.${pld}.invalid` }
       });
       if (r.status !== 401) throw new Error(`Expected 401, got ${r.status}`);
       return 'HTTP 401 rejected tampered JWT';

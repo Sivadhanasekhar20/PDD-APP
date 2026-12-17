@@ -24,7 +24,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
@@ -52,7 +52,7 @@ jobs:
           echo "Detected backend technology: $STACK"
 
       - name: Setup Node.js Runtime
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
 
@@ -67,7 +67,7 @@ jobs:
           npm --prefix scripts/security install --no-audit --no-fund
 
       - name: Run Gitleaks Secret Scan
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -83,12 +83,12 @@ jobs:
               const r = JSON.parse(require('fs').readFileSync('semgrep-results.json', 'utf8'));
               console.log('Semgrep findings:', (r.results || []).length, 'errors:', (r.errors || []).length);
               (r.results || []).forEach((f, i) => console.log('SEMGREP_FINDING', i + 1, f.check_id, f.extra?.severity, f.path + ':' + f.start?.line, JSON.stringify((f.extra?.message || '').slice(0, 180))));
-              (r.errors || []).forEach((e, i) => console.log('SEMGREP_ERROR', i + 1, e.type || e.level, e.path || '', JSON.stringify((e.message || e.short_msg || '').slice(0, 180))));
+              (r.errors || []).forEach((e, i) => console.log('SEMGREP_ERROR', i + 1, JSON.stringify(e)));
             "
           fi
 
       - name: Run Trivy Filesystem & Vulnerability Scan
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
         with:
           scan-type: 'fs'
@@ -152,7 +152,7 @@ jobs:
           "
 
       - name: Upload Security Assessment Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: vulnerability-test-results
           path: Vulnerability Test Results/

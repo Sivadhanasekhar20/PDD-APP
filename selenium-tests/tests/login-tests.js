@@ -628,7 +628,16 @@ async function runAllSeleniumTests() {
     }
 
     const sessionCases = [
-      { title: 'Reject tampered forged JWT in sessionStorage on reload', fn: async () => { await driver.executeScript("sessionStorage.setItem('gravity_auth_token','eyJhbGciOiJIUzI1NiJ9.eyJpZCI6ImZha2UifQ.bad');"); await driver.navigate().refresh(); await driver.wait(async () => await isAuthVisible(driver), 6000); assert.equal(await driver.executeScript("return sessionStorage.getItem('gravity_auth_token');"), null); } },
+      {
+        title: 'Reject tampered forged JWT in sessionStorage on reload',
+        fn: async () => {
+          const forgedJwt = `${Buffer.from('{"alg":"HS256"}').toString('base64url')}.${Buffer.from('{"id":"fake"}').toString('base64url')}.bad`;
+          await driver.executeScript('sessionStorage.setItem("gravity_auth_token", arguments[0]);', forgedJwt);
+          await driver.navigate().refresh();
+          await driver.wait(async () => await isAuthVisible(driver), 6000);
+          assert.equal(await driver.executeScript("return sessionStorage.getItem('gravity_auth_token');"), null);
+        }
+      },
       { title: 'Sign in cleanly with valid primary patient credentials', fn: async () => { await clearToasts(driver); await setVal(driver, 'signin-email', primaryEmail); await setVal(driver, 'signin-password', primaryPassword); await driver.executeScript("document.querySelector('#signin-form button[type=\"submit\"]').click();"); await driver.wait(async () => !(await isAuthVisible(driver)), 8000); } },
       { title: 'Sidebar displays authenticated patient name and email', fn: async () => { assert.equal(await getText(driver, 'sidebar-user-name'), primaryName); assert.equal((await getText(driver, 'sidebar-user-email')).toLowerCase(), primaryEmail.toLowerCase()); } },
       { title: 'Sidebar avatar renders computed initials', fn: async () => { const av = await getText(driver, 'sidebar-user-avatar'); assert.ok(av.length >= 1 && av.length <= 2, `Avatar=${av}`); return av; } },
